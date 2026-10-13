@@ -1,0 +1,27 @@
+/*
+ * Tokens de la direction artistique LovelyFood81 (spec §13).
+ * SOURCE UNIQUE des couleurs et typos : en Tailwind v4, le bloc @theme
+ * fait office de config. Ne jamais coder une couleur en dur ailleurs.
+ */
+@theme {
+  --color-*: initial;
+
+  --color-bg: #0b0b0b;          /* fond noir profond */
+  --color-card: #161616;        /* cartes */
+  --color-card-hover: #1e1e1e;
+  --color-border: #2a2a2a;      /* bordures discrètes */
+  --color-primary: #d7261e;     /* actions, alertes, urgent */
+  --color-primary-hover: #b81f18;
+  --color-gold: #d4a017;        /* montants, totaux, KPI */
+  --color-text: #f5f5f5;        /* texte principal */
+  --color-muted: #9a9a9a;       /* texte secondaire */
+  --color-success: #3fa45b;     /* statut OK (validée, connecté) */
+  --color-transparent: transparent;
+  --color-current: currentColor;
+
+  --font-display: 'Oswald', 'Arial Narrow', sans-serif;
+  --font-sans: 'Inter Variable', 'Inter', system-ui, sans-serif;
+
+  --radius-card: 0.75rem;
+  --spacing-touch: 3.5rem;      /* hauteur minimale des boutons tactiles */
+}

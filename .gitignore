@@ -1,0 +1,22 @@
+# Dépendances et build
+node_modules/
+dist/
+*.tsbuildinfo
+coverage/
+
+# Secrets : ne jamais committer
+.env
+.env.local
+.env.*.local
+
+# Supabase CLI
+supabase/.temp/
+supabase/.branches/
+
+# Éditeurs / OS
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+*.log

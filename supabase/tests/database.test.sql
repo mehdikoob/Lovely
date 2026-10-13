@@ -1,0 +1,499 @@
+-- =============================================================================
+-- Tests pgTAP de la base LovelyFood81 : RLS, cycle des journées, RPC, audit, vues
+-- =============================================================================
+-- Exécution :
+--   - en local (Docker) : npx supabase test db
+--   - sur le projet distant : coller ce fichier dans le SQL editor (tout est annulé par le ROLLBACK final)
+-- Style xUnit : chaque fonction tests.test_* s'exécute dans son propre point de sauvegarde,
+-- après tests.setup_fixtures(), puis est annulée. Aucune donnée ne subsiste.
+-- Les données de test utilisent janvier 2020 pour ne jamais croiser de vraies journées.
+
+begin;
+
+create extension if not exists pgtap with schema extensions;
+set local search_path = extensions, public;
+
+create schema tests;
+
+-- Identités de test ---------------------------------------------------------------------------
+create function tests.admin() returns uuid language sql immutable as $$ select '00000000-0000-4000-8000-0000000000a1'::uuid $$;
+create function tests.employee() returns uuid language sql immutable as $$ select '00000000-0000-4000-8000-0000000000e1'::uuid $$;
+create function tests.crispy() returns uuid language sql stable as $$
+  select id from public.products where name = 'Crispy' and kind = 'item'
+$$;
+create function tests.cash() returns uuid language sql stable as $$
+  select id from public.payment_methods where kind = 'cash' order by sort_order limit 1
+$$;
+
+-- Exécute une requête sous l'identité donnée (null = visiteur anonyme).
+-- Renvoie 'OK' ou le message d'erreur ; le rôle est toujours rétabli.
+create function tests.try_as(p_user uuid, p_sql text) returns text language plpgsql as $$
+declare
+  v_result text;
+begin
+  if p_user is null then
+    perform set_config('request.jwt.claims', '{"role":"anon"}', true);
+    execute 'set local role anon';
+  else
+    perform set_config('request.jwt.claims', json_build_object('sub', p_user, 'role', 'authenticated')::text, true);
+    execute 'set local role authenticated';
+  end if;
+  begin
+    execute p_sql;
+    v_result := 'OK';
+  exception when others then
+    v_result := sqlerrm;
+  end;
+  execute 'reset role';
+  return v_result;
+end;
+$$;
+
+-- Nombre de lignes renvoyées (SELECT) ou modifiées (UPDATE/DELETE) sous une identité.
+create function tests.rows_as(p_user uuid, p_sql text) returns bigint language plpgsql as $$
+declare
+  v_count bigint;
+begin
+  perform set_config('request.jwt.claims', json_build_object('sub', p_user, 'role', 'authenticated')::text, true);
+  execute 'set local role authenticated';
+  if p_sql ~* '^\s*select' then
+    execute format('select count(*) from (%s) q', p_sql) into v_count;
+  else
+    execute p_sql;
+    get diagnostics v_count = row_count;
+  end if;
+  execute 'reset role';
+  return v_count;
+end;
+$$;
+
+-- Ligne de commande au format attendu par save_order (totaux déjà calculés).
+create function tests.line(p_id uuid, p_parent uuid, p_name text, p_ttc integer, p_type text default 'sale')
+returns jsonb language sql as $$
+  select jsonb_build_object(
+    'id', p_id, 'parent_line_id', p_parent, 'line_type', p_type, 'product_id', null, 'variant_id', null,
+    'offer_id', null, 'quantity', 1, 'is_menu', false, 'product_name', p_name, 'variant_name', null,
+    'unit_price_cents', abs(p_ttc), 'menu_supplement_cents', 0, 'vat_rate_bp', 0,
+    'total_ttc_cents', p_ttc, 'total_ht_cents', p_ttc, 'total_vat_cents', 0,
+    'catalog_value_cents', case when p_type = 'discount' then 0 else abs(p_ttc) end)
+$$;
+
+create function tests.order_json(p_id uuid, p_status text default 'served', p_mode text default 'order')
+returns jsonb language sql as $$
+  select jsonb_build_object('id', p_id, 'entry_mode', p_mode, 'service_mode', 'takeaway',
+                            'channel', 'direct', 'status', p_status, 'note', '')
+$$;
+
+-- Enregistre une commande simple (6,50 € en espèces) comme le gérant de test.
+create function tests.simple_order(p_date date, p_order uuid) returns text language sql as $$
+  select tests.try_as(tests.admin(), format(
+    'select public.save_order(%L::date, %L::jsonb, %L::jsonb, %L::jsonb)',
+    p_date,
+    tests.order_json(p_order),
+    jsonb_build_array(tests.line(gen_random_uuid(), null, 'Crispy', 650)),
+    jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'payment_method_id', tests.cash(), 'amount_cents', 650))
+  ))
+$$;
+
+create function tests.day_id(p_date date) returns uuid language sql stable as $$
+  select id from public.sales_days where service_date = p_date
+$$;
+
+-- Comptes de test : un gérant (promu admin) et un employé (sans accès).
+create function tests.setup_fixtures() returns setof text language plpgsql as $$
+begin
+  insert into auth.users (id, email, aud, role) values
+    (tests.admin(),    'test-admin@lovelyfood81.test',    'authenticated', 'authenticated'),
+    (tests.employee(), 'test-employee@lovelyfood81.test', 'authenticated', 'authenticated');
+  update public.profiles set role = 'admin' where id = tests.admin();
+  update public.profiles set role = 'employee' where id = tests.employee();
+  return;
+end;
+$$;
+
+-- =============================================================================
+-- 1. Sécurité : RLS et droits
+-- =============================================================================
+
+create function tests.test_01_rls_enabled_everywhere() returns setof text language plpgsql as $$
+begin
+  return next is(
+    (select count(*)::int from pg_tables where schemaname = 'public' and not rowsecurity), 0,
+    'RLS activée sur toutes les tables du schéma public');
+  return next is(
+    (select count(*)::int from information_schema.role_table_grants where grantee = 'anon' and table_schema = 'public'), 0,
+    'aucun droit pour le rôle anonyme sur les tables et vues');
+  return next is(
+    (select count(*)::int from pg_views v join pg_class c on c.relname = v.viewname and c.relnamespace = 'public'::regnamespace
+      where v.schemaname = 'public' and not coalesce('security_invoker=true' = any(c.reloptions), false)), 0,
+    'toutes les vues appliquent la RLS de l''appelant (security_invoker)');
+end;
+$$;
+
+create function tests.test_02_anon_has_no_access() returns setof text language plpgsql as $$
+declare
+  t text;
+begin
+  foreach t in array array['products', 'categories', 'orders', 'order_lines', 'payments', 'sales_days',
+                           'adjustments', 'audit_log', 'settings', 'profiles', 'v_day_summary'] loop
+    return next matches(tests.try_as(null, format('select * from public.%I', t)), 'permission denied',
+      format('anonyme : lecture de %s refusée', t));
+  end loop;
+  return next matches(
+    tests.try_as(null, $q$select public.save_order('2020-01-15', '{}', '[]', '[]')$q$), 'permission denied',
+    'anonyme : save_order refusé');
+end;
+$$;
+
+create function tests.test_03_employee_has_no_access() returns setof text language plpgsql as $$
+begin
+  return next is(tests.rows_as(tests.employee(), 'select * from public.products'), 0::bigint,
+    'employé : ne voit aucun produit');
+  return next is(tests.rows_as(tests.employee(), 'select * from public.audit_log'), 0::bigint,
+    'employé : ne voit pas le journal d''audit');
+  return next is(tests.rows_as(tests.employee(), 'update public.products set price_cents = 1'), 0::bigint,
+    'employé : ne peut pas modifier le catalogue');
+  return next is(tests.rows_as(tests.employee(), 'select * from public.profiles'), 1::bigint,
+    'employé : ne voit que son propre profil');
+  return next matches(
+    tests.try_as(tests.employee(), $q$insert into public.sales_days (service_date) values ('2020-01-15')$q$),
+    'row-level security', 'employé : ne peut pas créer de journée');
+  return next matches(tests.try_as(tests.employee(), 'select public.lock_month(2020, 1)'), 'réservée au gérant',
+    'employé : lock_month refusé');
+  return next matches(
+    tests.try_as(tests.employee(), format('select public.reopen_day(%L, %L)', gen_random_uuid(), 'motif')),
+    'réservée au gérant', 'employé : reopen_day refusé');
+  return next matches(
+    tests.try_as(tests.employee(), $q$select public.save_order('2020-01-15', '{}', '[]', '[]')$q$),
+    'réservée au gérant', 'employé : save_order refusé');
+  return next matches(
+    tests.try_as(tests.employee(), $q$select public.set_day_payments('2020-01-15', '[]')$q$),
+    'réservée au gérant', 'employé : set_day_payments refusé');
+end;
+$$;
+
+create function tests.test_04_admin_access_and_profiles() returns setof text language plpgsql as $$
+begin
+  return next ok(tests.rows_as(tests.admin(), 'select * from public.products') > 0, 'gérant : voit le catalogue');
+  return next is(tests.rows_as(tests.admin(), 'update public.audit_log set action = action'), 0::bigint,
+    'gérant : aucune politique de modification du journal d''audit');
+  return next matches(
+    tests.try_as(tests.admin(), format('insert into public.price_history (product_id, price_cents) values (%L, 1)', tests.crispy())),
+    'row-level security', 'gérant : l''historique des prix ne s''écrit que par trigger');
+
+  -- Nouveau compte : employé tant qu'un gérant existe
+  insert into auth.users (id, email, aud, role)
+  values ('00000000-0000-4000-8000-0000000000b2', 'nouveau@lovelyfood81.test', 'authenticated', 'authenticated');
+  return next is((select role::text from public.profiles where id = '00000000-0000-4000-8000-0000000000b2'), 'employee',
+    'un nouveau compte devient employé (sans accès) quand un gérant existe');
+
+  -- Impossible de retirer le dernier gérant actif
+  update public.profiles set role = 'employee' where role = 'admin' and id <> tests.admin();
+  return next throws_ok(
+    format('update public.profiles set role = %L where id = %L', 'employee', tests.admin()),
+    'P0001', 'Impossible de retirer le dernier gérant actif',
+    'le dernier gérant actif ne peut pas être rétrogradé');
+end;
+$$;
+
+-- =============================================================================
+-- 2. Cycle de vie des journées
+-- =============================================================================
+
+create function tests.test_05_validated_day_is_frozen() returns setof text language plpgsql as $$
+declare
+  v_order uuid := gen_random_uuid();
+  v_day uuid;
+begin
+  return next is(tests.simple_order('2020-01-15', v_order), 'OK', 'saisie d''une commande sur une journée en brouillon');
+  v_day := tests.day_id('2020-01-15');
+
+  return next is(
+    tests.try_as(tests.admin(), format(
+      'update public.sales_days set status = %L, cash_counted_cents = 650 where id = %L', 'validated', v_day)),
+    'OK', 'validation de la journée');
+  return next ok((select validated_at is not null and validated_by = tests.admin() from public.sales_days where id = v_day),
+    'validated_at et validated_by renseignés par la base');
+
+  return next matches(tests.simple_order('2020-01-15', gen_random_uuid()), 'saisie non modifiable',
+    'journée validée : ajout de commande refusé');
+  return next matches(tests.simple_order('2020-01-15', v_order), 'saisie non modifiable',
+    'journée validée : modification de commande refusée');
+  return next matches(tests.try_as(tests.admin(), format('delete from public.orders where id = %L', v_order)),
+    'saisie non modifiable', 'journée validée : suppression de commande refusée');
+  return next matches(
+    tests.try_as(tests.admin(), format('update public.order_lines set quantity = 2 where order_id = %L', v_order)),
+    'saisie non modifiable', 'journée validée : modification de ligne refusée');
+  return next matches(
+    tests.try_as(tests.admin(), format('update public.sales_days set cash_counted_cents = 1 where id = %L', v_day)),
+    'corriger par une ligne d''ajustement', 'journée validée : comptages figés');
+  return next matches(
+    tests.try_as(tests.admin(), format('update public.sales_days set status = %L where id = %L', 'draft', v_day)),
+    'reopen_day', 'journée validée : retour en brouillon direct refusé');
+  return next matches(
+    tests.try_as(tests.admin(), format('update public.sales_days set status = %L where id = %L', 'locked', v_day)),
+    'lock_month', 'journée validée : verrouillage direct refusé');
+  return next matches(tests.try_as(tests.admin(), format('delete from public.sales_days where id = %L', v_day)),
+    'suppression interdite', 'journée validée : suppression refusée');
+end;
+$$;
+
+create function tests.test_06_draft_rules() returns setof text language plpgsql as $$
+begin
+  return next matches(
+    tests.try_as(tests.admin(), $q$insert into public.sales_days (service_date, status) values ('2020-01-16', 'validated')$q$),
+    'toujours créée au statut brouillon', 'une journée naît toujours en brouillon');
+  return next is(
+    tests.try_as(tests.admin(), $q$insert into public.sales_days (service_date) values ('2020-01-16')$q$), 'OK',
+    'création d''une journée en brouillon');
+  return next matches(
+    tests.try_as(tests.admin(), $q$update public.sales_days set status = 'locked' where service_date = '2020-01-16'$q$),
+    'validée avant d''être verrouillée', 'brouillon → verrouillée refusé');
+  return next is(
+    tests.try_as(tests.admin(), $q$delete from public.sales_days where service_date = '2020-01-16'$q$), 'OK',
+    'une journée vide en brouillon peut être supprimée');
+end;
+$$;
+
+create function tests.test_07_reopen_day() returns setof text language plpgsql as $$
+declare
+  v_day uuid;
+begin
+  perform tests.simple_order('2020-01-15', gen_random_uuid());
+  v_day := tests.day_id('2020-01-15');
+  perform tests.try_as(tests.admin(), format('update public.sales_days set status = %L where id = %L', 'validated', v_day));
+
+  return next matches(tests.try_as(tests.admin(), format('select public.reopen_day(%L, %L)', v_day, '')),
+    'Motif de réouverture obligatoire', 'réouverture sans motif refusée');
+  return next is(tests.try_as(tests.admin(), format('select public.reopen_day(%L, %L)', v_day, 'Oubli d''une commande')),
+    'OK', 'réouverture avec motif');
+  return next is((select status::text from public.sales_days where id = v_day), 'draft', 'la journée repasse en brouillon');
+  return next ok((select validated_at is null from public.sales_days where id = v_day), 'validated_at effacé');
+  return next is(
+    (select count(*)::int from public.audit_log
+      where action = 'reopen_day' and row_id = v_day::text and reason = 'Oubli d''une commande' and actor_id = tests.admin()),
+    1, 'réouverture tracée dans l''audit avec motif et auteur');
+  return next is(tests.simple_order('2020-01-15', gen_random_uuid()), 'OK', 'saisie de nouveau possible');
+end;
+$$;
+
+create function tests.test_08_lock_month() returns setof text language plpgsql as $$
+declare
+  v_day uuid;
+begin
+  return next matches(
+    tests.try_as(tests.admin(), format('select public.lock_month(%s, %s)',
+      extract(year from now() at time zone 'Europe/Paris'), extract(month from now() at time zone 'Europe/Paris'))),
+    'n''est pas terminé', 'le mois en cours ne peut pas être verrouillé');
+
+  perform tests.simple_order('2020-01-15', gen_random_uuid());
+  v_day := tests.day_id('2020-01-15');
+  return next matches(tests.try_as(tests.admin(), 'select public.lock_month(2020, 1)'), 'encore en brouillon',
+    'verrouillage refusé tant qu''une journée du mois est en brouillon');
+
+  perform tests.try_as(tests.admin(), format('update public.sales_days set status = %L where id = %L', 'validated', v_day));
+  return next is(tests.try_as(tests.admin(), 'select public.lock_month(2020, 1)'), 'OK', 'verrouillage du mois terminé');
+  return next is((select status::text from public.sales_days where id = v_day), 'locked', 'la journée est verrouillée');
+  return next is(
+    (select count(*)::int from public.audit_log where action = 'lock_month' and row_id = '2020-01'), 1,
+    'verrouillage tracé dans l''audit');
+
+  return next matches(tests.try_as(tests.admin(), format('select public.reopen_day(%L, %L)', v_day, 'Test')),
+    'non validée', 'journée verrouillée : réouverture refusée');
+  return next matches(
+    tests.try_as(tests.admin(), format(
+      'insert into public.adjustments (sales_day_id, kind, amount_cents, amount_ht_cents, amount_vat_cents, reason) values (%L, %L, 100, 100, 0, %L)',
+      v_day, 'sale', 'Test')),
+    'verrouillée', 'journée verrouillée : ajustement refusé');
+  return next matches(
+    tests.try_as(tests.admin(), $q$insert into public.sales_days (service_date) values ('2020-01-20')$q$),
+    'est verrouillé', 'mois verrouillé : nouvelle journée refusée');
+  return next matches(
+    tests.try_as(tests.admin(), format('update public.sales_days set closing_comment = %L where id = %L', 'x', v_day)),
+    'aucune modification possible', 'journée verrouillée : aucune modification');
+end;
+$$;
+
+-- =============================================================================
+-- 3. Ajustements
+-- =============================================================================
+
+create function tests.test_09_adjustments_append_only() returns setof text language plpgsql as $$
+declare
+  v_day uuid;
+  v_adj uuid := gen_random_uuid();
+begin
+  perform tests.simple_order('2020-01-15', gen_random_uuid());
+  v_day := tests.day_id('2020-01-15');
+  perform tests.try_as(tests.admin(), format('update public.sales_days set status = %L where id = %L', 'validated', v_day));
+
+  return next is(
+    tests.try_as(tests.admin(), format(
+      'insert into public.adjustments (id, sales_day_id, kind, amount_cents, amount_ht_cents, amount_vat_cents, reason, author_id) values (%L, %L, %L, -200, -200, 0, %L, %L)',
+      v_adj, v_day, 'sale', 'Erreur de saisie', tests.employee())),
+    'OK', 'ajustement de CA sur une journée validée');
+  return next is((select author_id from public.adjustments where id = v_adj), tests.admin(),
+    'l''auteur est imposé par la base (pas de signature au nom d''un autre)');
+  -- Double protection : aucune politique RLS de modification, et un trigger qui refuse même le propriétaire.
+  return next is(tests.rows_as(tests.admin(), format('update public.adjustments set amount_cents = -100 where id = %L', v_adj)),
+    0::bigint, 'gérant : un ajustement ne peut pas être modifié (RLS)');
+  return next is(tests.rows_as(tests.admin(), format('delete from public.adjustments where id = %L', v_adj)),
+    0::bigint, 'gérant : un ajustement ne peut pas être supprimé (RLS)');
+  return next throws_ok(format('update public.adjustments set amount_cents = -100 where id = %L', v_adj), 'P0001',
+    'Un ajustement ne peut être ni modifié ni supprimé : créer un ajustement inverse',
+    'même en contournant la RLS, la modification est refusée (trigger)');
+  return next throws_ok(format('delete from public.adjustments where id = %L', v_adj), 'P0001',
+    'Un ajustement ne peut être ni modifié ni supprimé : créer un ajustement inverse',
+    'même en contournant la RLS, la suppression est refusée (trigger)');
+  return next matches(
+    tests.try_as(tests.admin(), format(
+      'insert into public.adjustments (sales_day_id, kind, amount_cents, amount_ht_cents, amount_vat_cents, reason) values (%L, %L, -200, -150, 0, %L)',
+      v_day, 'sale', 'Incohérent')),
+    'check constraint', 'ajustement de CA : HT + TVA doit égaler le montant');
+  return next matches(
+    tests.try_as(tests.admin(), format(
+      'insert into public.adjustments (sales_day_id, kind, amount_cents, reason) values (%L, %L, 500, %L)',
+      v_day, 'payment', 'Sans moyen')),
+    'check constraint', 'ajustement de paiement : moyen de paiement obligatoire');
+  return next is((select sale_adjustments_cents::int from public.v_day_summary where sales_day_id = v_day), -200,
+    'la synthèse du jour intègre l''ajustement');
+end;
+$$;
+
+-- =============================================================================
+-- 4. RPC save_order et set_day_payments
+-- =============================================================================
+
+create function tests.test_10_save_order() returns setof text language plpgsql as $$
+declare
+  v_order uuid := gen_random_uuid();
+  v_main uuid := gen_random_uuid();
+  v_supp uuid := gen_random_uuid();
+  v_lines jsonb;
+  v_pay jsonb;
+  v_day uuid;
+begin
+  -- Supplément placé AVANT sa ligne principale dans le JSON : la fonction gère l'ordre.
+  v_lines := jsonb_build_array(tests.line(v_supp, v_main, 'Cheddar', 50), tests.line(v_main, null, 'Crispy', 950));
+  v_pay := jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'payment_method_id', tests.cash(), 'amount_cents', 1000));
+
+  return next is(
+    tests.try_as(tests.admin(), format('select public.save_order(%L, %L, %L, %L)', '2020-01-15', tests.order_json(v_order), v_lines, v_pay)),
+    'OK', 'save_order crée la journée et la commande');
+  v_day := tests.day_id('2020-01-15');
+  return next is((select count(*)::int from public.order_lines where order_id = v_order), 2, 'lignes enregistrées');
+  return next is((select revenue_ttc_cents::int from public.v_day_summary where sales_day_id = v_day), 1000, 'CA du jour');
+
+  perform tests.try_as(tests.admin(), format('select public.save_order(%L, %L, %L, %L)', '2020-01-15', tests.order_json(v_order), v_lines, v_pay));
+  return next is((select count(*)::int from public.orders where sales_day_id = v_day), 1, 'renvoi identique : pas de doublon');
+  return next is((select count(*)::int from public.payments where order_id = v_order), 1, 'renvoi identique : paiements remplacés');
+
+  perform tests.try_as(tests.admin(), format('select public.save_order(%L, %L, %L, %L)',
+    '2020-01-15', tests.order_json(v_order, 'cancelled'), v_lines, '[]'));
+  return next is((select revenue_ttc_cents::int from public.v_day_summary where sales_day_id = v_day), 0,
+    'commande annulée : exclue du CA');
+  return next is((select cancelled_value_cents::int from public.v_day_summary where sales_day_id = v_day), 1000,
+    'commande annulée : valeur conservée');
+
+  return next matches(
+    tests.try_as(tests.admin(), format('select public.save_order(%L, %L, %L, %L)', '2020-01-15', tests.order_json(gen_random_uuid()),
+      jsonb_build_array(tests.line(gen_random_uuid(), null, 'X', 100) || '{"total_ht_cents": 90}'), '[]')),
+    'check constraint', 'total incohérent (HT + TVA ≠ TTC) refusé');
+  return next matches(
+    tests.try_as(tests.admin(), format('select public.save_order(%L, %L, %L, %L)', '2020-01-15', tests.order_json(gen_random_uuid()),
+      jsonb_build_array(tests.line(gen_random_uuid(), null, 'Offert', 650, 'free') || '{"total_ttc_cents": 650, "total_ht_cents": 650}'), '[]')),
+    'check constraint', 'ligne offerte avec du CA refusée');
+  return next matches(
+    tests.try_as(tests.admin(), format('select public.save_order(%L, %L, %L, %L)', '2020-01-15', tests.order_json(gen_random_uuid()),
+      jsonb_build_array(tests.line(gen_random_uuid(), v_main, 'Cheddar', 50)), '[]')),
+    'ligne principale de la même commande', 'supplément rattaché à une autre commande refusé');
+end;
+$$;
+
+create function tests.test_11_set_day_payments() returns setof text language plpgsql as $$
+declare
+  v_day uuid;
+  v_card uuid := (select id from public.payment_methods where kind = 'card' order by sort_order limit 1);
+begin
+  perform tests.simple_order('2020-01-15', gen_random_uuid());
+  v_day := tests.day_id('2020-01-15');
+
+  return next is(
+    tests.try_as(tests.admin(), format('select public.set_day_payments(%L, %L)', '2020-01-15', jsonb_build_array(
+      jsonb_build_object('id', gen_random_uuid(), 'payment_method_id', tests.cash(), 'amount_cents', 3000),
+      jsonb_build_object('id', gen_random_uuid(), 'payment_method_id', v_card, 'amount_cents', 0)))),
+    'OK', 'répartition des paiements de la journée');
+  return next is((select count(*)::int from public.payments where sales_day_id = v_day and order_id is null), 1,
+    'montant nul ignoré');
+
+  perform tests.try_as(tests.admin(), format('select public.set_day_payments(%L, %L)', '2020-01-15', jsonb_build_array(
+    jsonb_build_object('id', gen_random_uuid(), 'payment_method_id', v_card, 'amount_cents', 4500))));
+  return next is((select sum(amount_cents)::int from public.payments where sales_day_id = v_day and order_id is null), 4500,
+    'la répartition est remplacée, pas ajoutée');
+  return next is((select count(*)::int from public.payments where sales_day_id = v_day and order_id is not null), 1,
+    'les paiements des commandes ne sont pas touchés');
+
+  perform tests.try_as(tests.admin(), format('update public.sales_days set status = %L where id = %L', 'validated', v_day));
+  return next matches(
+    tests.try_as(tests.admin(), format('select public.set_day_payments(%L, %L)', '2020-01-15', '[]')),
+    'saisie non modifiable', 'journée validée : répartition figée');
+end;
+$$;
+
+-- =============================================================================
+-- 5. Historique des prix, audit, vues
+-- =============================================================================
+
+create function tests.test_12_price_history_and_audit() returns setof text language plpgsql as $$
+declare
+  v_before int := (select count(*) from public.price_history where product_id = tests.crispy());
+begin
+  perform tests.try_as(tests.admin(), format('update public.products set price_cents = price_cents + 50 where id = %L', tests.crispy()));
+  return next is((select count(*)::int from public.price_history where product_id = tests.crispy()), v_before + 1,
+    'un changement de prix crée une entrée d''historique');
+  return next ok(
+    exists (select 1 from public.audit_log
+      where table_name = 'products' and row_id = tests.crispy()::text and action = 'update'
+        and actor_id = tests.admin() and (after ->> 'price_cents')::int = (before ->> 'price_cents')::int + 50),
+    'la modification est auditée (auteur, avant, après)');
+
+  perform tests.try_as(tests.admin(), format('update public.products set name = name where id = %L', tests.crispy()));
+  return next is(
+    (select count(*)::int from public.audit_log where table_name = 'products' and row_id = tests.crispy()::text and actor_id = tests.admin()),
+    1, 'une mise à jour sans changement n''est pas auditée');
+
+  return next throws_ok('update public.audit_log set action = action', 'P0001', null,
+    'journal d''audit : modification impossible, même pour le propriétaire de la base');
+  return next throws_ok('delete from public.audit_log', 'P0001', null,
+    'journal d''audit : suppression impossible, même pour le propriétaire de la base');
+  return next throws_ok('delete from public.settings', 'P0001', null, 'la ligne de paramètres ne peut pas être supprimée');
+end;
+$$;
+
+create function tests.test_13_views() returns setof text language plpgsql as $$
+declare
+  v_day uuid;
+begin
+  perform tests.simple_order('2020-01-15', gen_random_uuid());
+  perform tests.simple_order('2020-01-15', gen_random_uuid());
+  perform tests.try_as(tests.admin(), format('select public.save_order(%L, %L, %L, %L)', '2020-01-15',
+    tests.order_json(gen_random_uuid(), 'served', 'batch'), jsonb_build_array(tests.line(gen_random_uuid(), null, 'Lot', 2000)), '[]'));
+  v_day := tests.day_id('2020-01-15');
+
+  return next is((select order_count::int from public.v_day_summary where sales_day_id = v_day), 2,
+    'v_day_summary : les lots ne comptent pas comme commandes');
+  return next is((select revenue_ttc_cents::int from public.v_day_summary where sales_day_id = v_day), 3300,
+    'v_day_summary : CA = commandes + lots');
+  return next is((select total_cents::int from public.v_day_payments where sales_day_id = v_day), 1300,
+    'v_day_payments : encaissements par moyen');
+  return next is(
+    (select sum(revenue_ttc_cents)::int from public.v_order_sales where sales_day_id = v_day and entry_mode = 'order'), 1300,
+    'v_order_sales : CA des commandes seules (panier moyen)');
+  return next is(tests.rows_as(tests.employee(), format('select * from public.v_day_summary where sales_day_id = %L', v_day)), 0::bigint,
+    'les vues respectent la RLS (employé : aucune ligne)');
+end;
+$$;
+
+select * from runtests('tests'::name, '^test_');
+
+rollback;

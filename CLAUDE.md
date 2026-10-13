@@ -1,0 +1,103 @@
+# CLAUDE.md — LovelyFood81
+
+Outil de suivi des ventes et de rapprochement de trésorerie pour un fast-food (auto-entreprise, un seul utilisateur : le gérant).
+**Ce n'est pas une caisse enregistreuse** : pas d'encaissement en temps réel. Ne jamais le présenter ou le nommer comme tel.
+
+Références : `Spec.md` (spec d'origine), `PLAN.md` (décisions validées, schéma, phases). En cas de conflit, PLAN.md prime.
+
+## Stack
+- React 19 + Vite 8 + TypeScript 5.9 (strict, `noUncheckedIndexedAccess`)
+- Tailwind CSS v4 : tokens DA dans `src/styles/theme.css` (bloc `@theme` = config Tailwind)
+- React Router 7 (mode data, `createBrowserRouter`), TanStack Query 5, Zod 4
+- Supabase (Postgres 17, Auth, RLS) — projet `fvpuoyckiozzhraoqpgd`, région eu-west-3
+- Vitest 4 (logique métier), pgTAP via `supabase test db` (RLS/triggers)
+- Hébergement : Vercel (SPA, `vercel.json`)
+
+## Commandes
+```bash
+npm run dev          # serveur de dev http://localhost:5173
+npm run build        # typecheck + build de prod
+npm run typecheck
+npm test             # Vitest (src/**/*.test.ts)
+npm run test:coverage  # couverture de la logique métier (src/domain, éditeur, file d'attente, lib)
+npm run test:db      # tests pgTAP de la base (nécessite Docker + stack locale Supabase)
+npm run db:types     # régénère src/types/database.ts depuis Supabase
+npx supabase migration new <nom>   # nouvelle migration SQL
+```
+
+## Architecture et conventions
+- `src/domain/` : **toute** la logique métier (prix, formules, TVA, totaux, écarts, CSV). TypeScript pur, sans React ni Supabase, testé unitairement. Ne jamais dupliquer un calcul dans un composant ou en SQL.
+- `src/services/` : **seul** endroit qui importe `supabase`. Les composants passent par des hooks (`features/*/use*.ts`) qui appellent les services.
+- `src/features/<domaine>/` : écrans et hooks d'un domaine fonctionnel.
+- `src/components/ui/` : composants visuels génériques (Button, Card, Amount, Badge, BrushStroke, Logo).
+- Alias d'import `@/` → `src/`.
+- Montants : **entiers en centimes** (`Cents`), suffixe `_cents` en base. Taux : entiers en points de base, suffixe `_bp` (10 % = 1000). Jamais de float pour de l'argent ; formatage via `formatEuros`, saisie via `parseEuros`.
+- Les totaux d'une ligne de commande sont calculés une fois par `src/domain`, puis stockés ; les vues SQL ne font que des sommes.
+- Régime fiscal : franchise en base de TVA (art. 293 B du CGI). Taux à 0 %, HT = TTC. Le moteur TVA reste présent mais inactif (`settings.vat_regime`).
+- Journée de service = date calendaire (Europe/Paris).
+- UUID générés côté client (`crypto.randomUUID()`).
+- Textes de l'interface en français.
+
+## Base de données (Supabase)
+- Migrations dans `supabase/migrations/`, nommées `<version>_<nom>.sql` ; la version doit correspondre à celle enregistrée sur le projet distant (`list_migrations`). Ne jamais modifier une migration déjà appliquée : en créer une nouvelle.
+- `supabase/seed.sql` : catalogue initial, idempotent (ignoré si des catégories existent).
+- `supabase/tests/database.test.sql` : tests pgTAP (RLS et droits, cycle des journées, réouverture, verrouillage mensuel, ajustements, `save_order`, `set_day_payments`, historique des prix, audit, vues). Style xUnit (`tests.test_*` + `runtests`), chaque test dans un point de sauvegarde, `ROLLBACK` final : exécutable sans risque sur le projet distant (SQL editor / MCP) ou en local (`npm run test:db`). Les fixtures utilisent janvier 2020. Tout changement de règle en base doit être accompagné d'un test ici.
+- Fonctions techniques dans le schéma `private` (non exposé par l'API). RPC exposées : `save_order`, `set_day_payments`, `reopen_day(day_id, reason)` et `lock_month(year, month)`.
+- Cycle d'une journée : `draft → validated → locked`. Réouverture d'une journée validée uniquement via `reopen_day` ; verrouillage par mois entier via `lock_month`. Commandes, lignes et paiements ne sont modifiables qu'en `draft` ; ensuite, on corrige par `adjustments` (ajout seul).
+- Le premier compte créé devient `admin`, les suivants `employee` (aucun accès en V1).
+- Vues `v_day_summary`, `v_day_payments`, `v_vat_by_rate`, `v_product_sales`, `v_order_sales` : elles font uniquement des sommes (`security_invoker`).
+
+## Authentification
+- Supabase Auth, e-mail + mot de passe. Pas d'inscription dans l'app : le compte gérant se crée dans le tableau de bord Supabase, et les inscriptions y sont désactivées.
+- `features/auth/AuthProvider` : session + profil (`useAuth()`). Gardes : `RequireManager` (session + `canUseApp(profile)`) et `PublicOnly`.
+- Routes dans `src/app/routes.ts` : `/connexion`, `/mot-de-passe-oublie`, `/nouveau-mot-de-passe` (lien de réinitialisation reçu par e-mail).
+- Messages d'erreur Auth traduits dans `features/auth/authErrors.ts`.
+
+## Catalogue (`/catalogue`)
+- Règles pures dans `src/domain/catalog.ts` (ordre d'affichage, prix effectif par canal `resolveChannelPrice`, statut des offres) et schémas de formulaire dans `src/domain/schemas/catalog.ts`.
+- Accès aux données : `src/services/catalog.service.ts`. Hooks React Query : `features/catalog/useCatalog.ts`. Toute mutation invalide la clé `['catalog']`.
+- On ne supprime jamais un produit, une catégorie ou une variante déjà enregistrés : on les désactive. Les prix sont historisés automatiquement par la base.
+- Pages chargées à la demande (`lazy` dans `src/app/router.tsx`).
+
+## Saisie du jour (`/saisie`)
+- Calculs : `src/domain/order.ts` (totaux par type de ligne, remise, paiements), `src/domain/vat.ts` (HT/TVA, taux par mode de vente), `src/domain/sync.ts` (file d'attente et fusion).
+- État de l'éditeur : fonctions pures dans `features/entry/editor.ts`. Toute modification passe par une mise à jour fonctionnelle (`EditorUpdate`) pour qu'aucun appui rapide ne soit perdu.
+- Écriture : TOUJOURS via la file `features/entry/outbox.ts` (IndexedDB) → RPC `save_order(date, order, lines, payments)`, atomique et idempotente (UUID client). Une erreur réseau garde l'opération ; un refus serveur la marque « refusée » (Réessayer / Abandonner).
+- Brouillon de la commande en cours : `features/entry/editorDraft.ts` (IndexedDB, par journée).
+- Saisie par lot : une commande `entry_mode = batch` par canal et par journée, sans paiement (répartition à la clôture).
+- Les lignes portent un instantané (nom, prix, supplément menu, taux) ; changer de canal ou de mode recalcule les prix des lignes produits.
+
+## Clôture, journées, plateformes, paramètres, audit
+- `/cloture?date=` : comptages, rapprochement en direct (`src/domain/reconciliation.ts` : théorique par moyen, écarts, seuil, conditions de validation), répartition des paiements des lots (RPC `set_day_payments`), validation, réouverture (`reopen_day`), ajustements (ajout seul, ventilation HT/TVA via `splitTtc`).
+- `/journees?mois=` : vue mensuelle (statuts, CA, pire écart) et verrouillage du mois (`lock_month`, mois terminé et sans brouillon).
+- `/plateformes` : versements attendus/reçus (`src/domain/platforms.ts` : commission, échéance, statut). Le montant attendu est figé à l'enregistrement.
+- `/parametres` : seuil d'écart, fond de caisse, moyens de paiement (défaut unique), commissions et délais des plateformes.
+- `/journal` : journal d'audit en lecture seule, mis en forme par `features/audit/auditFormat.ts`.
+- La file `outbox.ts` n'envoie qu'un lot à la fois (`flushOutbox` renvoie l'envoi en cours) et refait des passes pour les commandes ajoutées pendant l'envoi.
+
+## Tableau de bord (`/`)
+- Calculs : `src/domain/dashboard.ts` (périodes jour/semaine/mois/libre comparées « à date » à la période précédente, totaux, panier moyen hors lots, répartitions, classements, alertes).
+- Données : `services/dashboard.service.ts` charge en une fois la période et sa comparaison depuis les vues (`v_day_summary`, `v_vat_by_rate`, `v_order_sales`, `v_day_payments`, `v_product_sales`).
+- Période dans l'URL : `?p=jour|semaine|mois|periode&d=AAAA-MM-JJ&du=…&au=…`.
+- Graphiques en HTML/CSS (`features/dashboard/charts.tsx`) : une seule série, barres or, valeurs écrites en texte, info-bulle et vue tableau.
+- Alerte « aucune saisie » seulement après la première journée jamais saisie.
+- Seules les plateformes actives apparaissent à la saisie et dans Plateformes.
+
+## Exports CSV (`/exports?du=&au=`)
+- Format : `src/domain/csv.ts` (séparateur `;`, montants « 6,50 » sans séparateur de milliers, dates JJ/MM/AAAA, CRLF, UTF-8 avec BOM).
+- Contenu : `src/domain/exports.ts` (ventes détaillées, synthèse journalière avec écarts, TVA par taux + mention art. 293 B en franchise, paiements, ajustements, versements). Aucun recalcul de prix : uniquement les montants stockés.
+- Données : `services/exports.service.ts`, lecture paginée par 1 000 lignes (limite de l'API).
+- Correspondance données → exports et noms de fichiers : `features/exports/buildExports.ts`.
+- Franchise de TVA (décision du gérant) : la TVA n'apparaît nulle part dans l'interface ni dans les exports. `franchiseVariant` retire les colonnes HT/TVA (ventes, synthèse, ajustements), la synthèse porte la mention art. 293 B en dernière ligne, l'export « TVA par taux » est masqué. Le moteur reste en base et réapparaît automatiquement si `settings.vat_regime = 'assujetti'`.
+
+## Direction artistique
+Fond `bg` #0B0B0B, cartes `card` #161616, bordures `border` #2A2A2A, actions `primary` #D7261E, montants/KPI `gold` #D4A017, texte `text` #F5F5F5, secondaire `muted` #9A9A9A.
+Titres en `font-display` (Oswald, majuscules), texte en Inter ; utilitaire `tabular` pour les chiffres. Boutons tactiles hauteur min `min-h-touch` (3,5 rem). Logo uniquement dans l'en-tête et sur l'écran de connexion. Pas d'animations superflues.
+Ne jamais utiliser une couleur en dur : ajouter un token dans `theme.css`.
+
+## Sécurité et règles de travail
+- Front : uniquement `VITE_SUPABASE_URL` et `VITE_SUPABASE_ANON_KEY` (clé publishable). **Jamais** la clé `service_role` dans le code, le dépôt ou Vercel.
+- `.env.local` est ignoré par git ; `.env.example` sert de modèle.
+- RLS activée sur toutes les tables ; schéma uniquement via migrations dans `supabase/migrations/`.
+- Jamais de suppression de données, de création de projet payant ni de déploiement en production sans confirmation explicite du gérant.
+- Travail phase par phase (PLAN.md) : résumé et validation à la fin de chaque phase.

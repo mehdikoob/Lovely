@@ -1,0 +1,104 @@
+import { useMemo, useState } from 'react'
+import { cn } from '@/components/ui'
+import { sortByOrder } from '@/domain/catalog'
+import { formatEuros } from '@/domain/money'
+import { matchesSearch } from '@/lib/text'
+import type { CatalogData, Offer, Product } from '@/services/catalog.service'
+
+const OFFERS_TAB = '__offers__'
+
+type Props = {
+  catalog: CatalogData
+  offers: readonly Offer[]
+  disabled?: boolean
+  onPickProduct: (product: Product) => void
+  onPickOffer: (offer: Offer) => void
+}
+
+/** Grille de saisie : catégories, recherche rapide, gros boutons produits. */
+export function ProductPicker({ catalog, offers, disabled, onPickProduct, onPickOffer }: Props) {
+  const [search, setSearch] = useState('')
+
+  const sections = useMemo(() => {
+    const sellable = catalog.products.filter((p) => p.active && p.kind !== 'supplement')
+    return sortByOrder(catalog.categories.filter((c) => c.active))
+      .map((category) => ({ category, products: sortByOrder(sellable.filter((p) => p.category_id === category.id)) }))
+      .filter((s) => s.products.length > 0)
+  }, [catalog])
+
+  const [tab, setTab] = useState<string>(() => sections[0]?.category.id ?? OFFERS_TAB)
+  const searching = search.trim() !== ''
+
+  const visibleProducts = searching
+    ? sections.flatMap((s) => s.products).filter((p) => matchesSearch(p.name, search))
+    : (sections.find((s) => s.category.id === tab)?.products ?? [])
+  const visibleOffers = searching ? offers.filter((o) => matchesSearch(o.name, search)) : tab === OFFERS_TAB ? offers : []
+
+  const tabs = [
+    ...sections.map((s) => ({ id: s.category.id, label: s.category.name })),
+    ...(offers.length > 0 ? [{ id: OFFERS_TAB, label: `Offres (${offers.length})` }] : []),
+  ]
+
+  return (
+    <div className="space-y-3">
+      <input
+        type="search"
+        placeholder="Rechercher…"
+        aria-label="Rechercher un produit"
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+        className="block w-full min-h-touch rounded-card border border-border bg-bg px-4 text-lg focus:outline-none focus:ring-2 focus:ring-primary"
+      />
+
+      {!searching && (
+        <div role="tablist" aria-label="Catégories" className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
+          {tabs.map((t) => (
+            <button
+              key={t.id}
+              role="tab"
+              type="button"
+              aria-selected={tab === t.id}
+              onClick={() => setTab(t.id)}
+              className={cn(
+                'min-h-12 shrink-0 whitespace-nowrap rounded-card border px-4 font-display uppercase tracking-wide',
+                tab === t.id ? 'border-primary bg-primary text-text' : 'border-border text-muted hover:text-text',
+              )}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
+        {visibleProducts.map((product) => (
+          <button
+            key={product.id}
+            type="button"
+            disabled={disabled}
+            onClick={() => onPickProduct(product)}
+            className="flex min-h-20 flex-col justify-between gap-1 rounded-card border border-border bg-card p-3 text-left hover:bg-card-hover active:scale-[0.98] disabled:opacity-40"
+          >
+            <span className="font-semibold leading-tight">{product.name}</span>
+            <span className="tabular font-semibold text-gold">{formatEuros(product.price_cents)}</span>
+          </button>
+        ))}
+        {visibleOffers.map((offer) => (
+          <button
+            key={offer.id}
+            type="button"
+            disabled={disabled}
+            onClick={() => onPickOffer(offer)}
+            className="flex min-h-20 flex-col justify-between gap-1 rounded-card border border-primary/60 bg-primary/10 p-3 text-left hover:bg-primary/20 active:scale-[0.98] disabled:opacity-40"
+          >
+            <span className="font-semibold leading-tight">{offer.name}</span>
+            <span className="tabular font-semibold text-gold">{formatEuros(offer.price_cents)}</span>
+          </button>
+        ))}
+        {visibleProducts.length === 0 && visibleOffers.length === 0 && (
+          <p className="col-span-full py-6 text-center text-muted">Aucun produit.</p>
+        )}
+      </div>
+    </div>
+  )
+}

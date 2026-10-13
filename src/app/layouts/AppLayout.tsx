@@ -1,0 +1,65 @@
+import { useEffect } from 'react'
+import { NavLink, Outlet, useNavigation } from 'react-router'
+import { startOutbox } from '@/features/entry/outbox'
+import { ROUTES } from '@/app/routes'
+import { Button, Logo, cn } from '@/components/ui'
+import { useAuth } from '@/features/auth/AuthContext'
+
+const NAV = [
+  { to: ROUTES.home, label: 'Tableau de bord', end: true },
+  { to: ROUTES.entry, label: 'Saisie', end: false },
+  { to: ROUTES.closing, label: 'Clôture', end: false },
+  { to: ROUTES.days, label: 'Journées', end: false },
+  { to: ROUTES.payouts, label: 'Plateformes', end: false },
+  { to: ROUTES.exports, label: 'Exports', end: false },
+  { to: ROUTES.catalog, label: 'Catalogue', end: false },
+  { to: ROUTES.settings, label: 'Paramètres', end: false },
+] as const
+
+export function AppLayout() {
+  const { profile, session, signOut } = useAuth()
+  const navigation = useNavigation()
+
+  // Envoi des commandes en attente, quelle que soit la page ouverte.
+  useEffect(() => startOutbox(), [])
+  const name = profile?.display_name || session?.user.email || ''
+
+  return (
+    <div className="mx-auto flex min-h-dvh max-w-6xl flex-col px-4 pb-8">
+      <header className="flex items-center justify-between gap-3 border-b border-border py-3">
+        <Logo />
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="hidden truncate text-sm text-muted sm:inline">{name}</span>
+          <Button variant="ghost" size="md" onClick={() => void signOut()}>
+            Déconnexion
+          </Button>
+        </div>
+      </header>
+
+      <nav aria-label="Navigation principale" className="-mx-4 overflow-x-auto border-b border-border px-4">
+        <ul className="flex gap-1">
+          {NAV.map((item) => (
+            <li key={item.to}>
+              <NavLink
+                to={item.to}
+                end={item.end}
+                className={({ isActive }) =>
+                  cn(
+                    'flex min-h-12 items-center whitespace-nowrap border-b-2 px-4 font-display text-lg uppercase tracking-wide',
+                    isActive ? 'border-primary text-text' : 'border-transparent text-muted hover:text-text',
+                  )
+                }
+              >
+                {item.label}
+              </NavLink>
+            </li>
+          ))}
+        </ul>
+      </nav>
+
+      <main className={cn('flex-1 pt-6 transition-opacity duration-100', navigation.state === 'loading' && 'opacity-60')}>
+        <Outlet />
+      </main>
+    </div>
+  )
+}
