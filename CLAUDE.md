@@ -95,6 +95,13 @@ Fond `bg` #0B0B0B, cartes `card` #161616, bordures `border` #2A2A2A, actions `pr
 Titres en `font-display` (Oswald, majuscules), texte en Inter ; utilitaire `tabular` pour les chiffres. Boutons tactiles hauteur min `min-h-touch` (3,5 rem). Logo uniquement dans l'en-tête et sur l'écran de connexion. Pas d'animations superflues.
 Ne jamais utiliser une couleur en dur : ajouter un token dans `theme.css`.
 
+## Déploiement
+- Dépôt GitHub privé `mehdikoob/Lovely`, branche `main`.
+- Vercel : projet `lovelyfood81` (espace « Mehdi Koob's projects », offre Hobby pour la phase de test ; passage en Pro avant un usage commercial réel). Production : https://lovelyfood81.vercel.app. Chaque push sur `main` déploie la production ; les autres branches donnent des previews.
+- Variables Vercel (Production et Preview) : `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` uniquement. Ne jamais ajouter l'intégration Supabase de Vercel (elle injecte la clé `service_role`).
+- Supabase → Authentication → URL Configuration : Site URL = l'URL de production ; Redirect URLs = `https://lovelyfood81.vercel.app/**`, `https://lovelyfood81-*.vercel.app/**` (previews) et `http://localhost:5173/**`.
+- Le connecteur Vercel de Claude n'a pas accès à l'espace « mehdi-koob-s-projects » (403) : les opérations Vercel se font dans le tableau de bord.
+
 ## Sécurité et règles de travail
 - Front : uniquement `VITE_SUPABASE_URL` et `VITE_SUPABASE_ANON_KEY` (clé publishable). **Jamais** la clé `service_role` dans le code, le dépôt ou Vercel.
 - `.env.local` est ignoré par git ; `.env.example` sert de modèle.
