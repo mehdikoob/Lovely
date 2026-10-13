@@ -1,21 +1,25 @@
 /*
- * Tokens de la direction artistique LovelyFood81 (spec §13).
+ * Tokens de la direction artistique LovelyFood81 — variante claire « crème & rouge »
+ * (choisie par le gérant le 14/10/2026, remplace le thème sombre de la spec §13).
  * SOURCE UNIQUE des couleurs et typos : en Tailwind v4, le bloc @theme
  * fait office de config. Ne jamais coder une couleur en dur ailleurs.
+ * Contrastes vérifiés (WCAG AA) : texte, muted et montants sur blanc et sur crème ;
+ * blanc sur rouge pour les actions.
  */
 @theme {
   --color-*: initial;
 
-  --color-bg: #0b0b0b;          /* fond noir profond */
-  --color-card: #161616;        /* cartes */
-  --color-card-hover: #1e1e1e;
-  --color-border: #2a2a2a;      /* bordures discrètes */
-  --color-primary: #d7261e;     /* actions, alertes, urgent */
-  --color-primary-hover: #b81f18;
-  --color-gold: #d4a017;        /* montants, totaux, KPI */
-  --color-text: #f5f5f5;        /* texte principal */
-  --color-muted: #9a9a9a;       /* texte secondaire */
-  --color-success: #3fa45b;     /* statut OK (validée, connecté) */
+  --color-bg: #f6f3ee;          /* fond crème */
+  --color-card: #ffffff;        /* cartes, en-tête, fenêtres */
+  --color-card-hover: #f1ece4;
+  --color-border: #e4ded4;      /* bordures discrètes */
+  --color-primary: #c41e17;     /* actions, alertes, urgent */
+  --color-primary-hover: #a3180f;
+  --color-on-primary: #ffffff;  /* texte et icônes posés sur le rouge */
+  --color-gold: #8a6100;        /* montants, totaux, KPI (or foncé lisible sur fond clair) */
+  --color-text: #1c1915;        /* texte principal */
+  --color-muted: #6b645b;       /* texte secondaire */
+  --color-success: #2e7d46;     /* statut OK (validée, connecté) */
   --color-transparent: transparent;
   --color-current: currentColor;
 
@@ -24,4 +28,6 @@
 
   --radius-card: 0.75rem;
   --spacing-touch: 3.5rem;      /* hauteur minimale des boutons tactiles */
+
+  --shadow-card: 0 1px 2px rgb(28 25 21 / 0.06), 0 1px 3px rgb(28 25 21 / 0.04);
 }

@@ -4,7 +4,7 @@ import { cn } from './cn'
 export function Logo({ className }: { className?: string }) {
   return (
     <img
-      src="/logo-lovelyfood81.png"
+      src="/logo-lovelyfood81-dark.png"
       alt="LovelyFood81"
       className={cn('h-10 w-auto select-none', className)}
       draggable={false}

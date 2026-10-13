@@ -41,7 +41,7 @@ export function CatalogPage() {
             onClick={() => setTab(key)}
             className={cn(
               'min-h-12 rounded-card border px-6 font-display text-lg uppercase tracking-wide',
-              tab === key ? 'border-primary bg-primary text-text' : 'border-border text-muted hover:text-text',
+              tab === key ? 'border-primary bg-primary text-on-primary' : 'border-border text-muted hover:text-text',
             )}
           >
             {label}

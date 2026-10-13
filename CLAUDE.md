@@ -40,7 +40,7 @@ npx supabase migration new <nom>   # nouvelle migration SQL
 
 ## Base de données (Supabase)
 - Migrations dans `supabase/migrations/`, nommées `<version>_<nom>.sql` ; la version doit correspondre à celle enregistrée sur le projet distant (`list_migrations`). Ne jamais modifier une migration déjà appliquée : en créer une nouvelle.
-- `supabase/seed.sql` : catalogue initial, idempotent (ignoré si des catégories existent).
+- `supabase/seed.sql` : catalogue initial, idempotent (ignoré si des catégories existent). Mises à jour de catalogue appliquées en production ensuite : `supabase/catalog/*.sql` (scripts de données datés, à exécuter une seule fois). Catalogue actuel = seed + `20261014_menu_affiches.sql`.
 - `supabase/tests/database.test.sql` : tests pgTAP (RLS et droits, cycle des journées, réouverture, verrouillage mensuel, ajustements, `save_order`, `set_day_payments`, historique des prix, audit, vues). Style xUnit (`tests.test_*` + `runtests`), chaque test dans un point de sauvegarde, `ROLLBACK` final : exécutable sans risque sur le projet distant (SQL editor / MCP) ou en local (`npm run test:db`). Les fixtures utilisent janvier 2020. Tout changement de règle en base doit être accompagné d'un test ici.
 - Fonctions techniques dans le schéma `private` (non exposé par l'API). RPC exposées : `save_order`, `set_day_payments`, `reopen_day(day_id, reason)` et `lock_month(year, month)`.
 - Cycle d'une journée : `draft → validated → locked`. Réouverture d'une journée validée uniquement via `reopen_day` ; verrouillage par mois entier via `lock_month`. Commandes, lignes et paiements ne sont modifiables qu'en `draft` ; ensuite, on corrige par `adjustments` (ajout seul).
@@ -91,9 +91,10 @@ npx supabase migration new <nom>   # nouvelle migration SQL
 - Franchise de TVA (décision du gérant) : la TVA n'apparaît nulle part dans l'interface ni dans les exports. `franchiseVariant` retire les colonnes HT/TVA (ventes, synthèse, ajustements), la synthèse porte la mention art. 293 B en dernière ligne, l'export « TVA par taux » est masqué. Le moteur reste en base et réapparaît automatiquement si `settings.vat_regime = 'assujetti'`.
 
 ## Direction artistique
-Fond `bg` #0B0B0B, cartes `card` #161616, bordures `border` #2A2A2A, actions `primary` #D7261E, montants/KPI `gold` #D4A017, texte `text` #F5F5F5, secondaire `muted` #9A9A9A.
-Titres en `font-display` (Oswald, majuscules), texte en Inter ; utilitaire `tabular` pour les chiffres. Boutons tactiles hauteur min `min-h-touch` (3,5 rem). Logo uniquement dans l'en-tête et sur l'écran de connexion. Pas d'animations superflues.
-Ne jamais utiliser une couleur en dur : ajouter un token dans `theme.css`.
+Variante claire « crème & rouge » (choisie par le gérant le 14/10/2026, remplace le thème sombre de la spec §13 ; maquettes : https://claude.ai/artifact/DGUDmZsM5FmpotdDGhbeYN).
+Fond `bg` #F6F3EE (crème), cartes et bandeau `card` #FFFFFF, bordures `border` #E4DED4, actions `primary` #C41E17 avec texte `on-primary` blanc, montants/KPI `gold` #8A6100 (or foncé, lisible sur clair), texte `text` #1C1915, secondaire `muted` #6B645B, ombre légère `shadow-card`.
+Titres en `font-display` (Oswald, majuscules), texte en Inter ; utilitaire `tabular` pour les chiffres. Boutons tactiles hauteur min `min-h-touch` (3,5 rem). Logo noir (`/logo-lovelyfood81-dark.png`) uniquement dans l'en-tête et sur l'écran de connexion. Pas d'animations superflues.
+Ne jamais utiliser une couleur en dur : ajouter un token dans `theme.css`. Tout élément posé sur `bg-primary` utilise `text-on-primary`.
 
 ## Déploiement
 - Dépôt GitHub privé `mehdikoob/Lovely`, branche `main`.

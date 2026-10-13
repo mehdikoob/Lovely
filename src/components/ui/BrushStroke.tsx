@@ -10,7 +10,7 @@ export function BrushStroke({ className }: { className?: string }) {
       aria-hidden="true"
       viewBox="0 0 600 80"
       preserveAspectRatio="none"
-      className={cn('pointer-events-none absolute text-primary opacity-15', className)}
+      className={cn('pointer-events-none absolute text-primary opacity-10', className)}
     >
       <path
         fill="currentColor"

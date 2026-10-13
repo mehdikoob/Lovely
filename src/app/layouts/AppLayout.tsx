@@ -25,39 +25,49 @@ export function AppLayout() {
   const name = profile?.display_name || session?.user.email || ''
 
   return (
-    <div className="mx-auto flex min-h-dvh max-w-6xl flex-col px-4 pb-8">
-      <header className="flex items-center justify-between gap-3 border-b border-border py-3">
-        <Logo />
-        <div className="flex min-w-0 items-center gap-2">
-          <span className="hidden truncate text-sm text-muted sm:inline">{name}</span>
-          <Button variant="ghost" size="md" onClick={() => void signOut()}>
-            Déconnexion
-          </Button>
+    <div className="flex min-h-dvh flex-col">
+      {/* Bandeau blanc pleine largeur : logo, compte, navigation */}
+      <div className="border-b border-border bg-card shadow-card">
+        <div className="mx-auto max-w-6xl px-4">
+          <header className="flex items-center justify-between gap-3 py-3">
+            <Logo className="h-11" />
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="hidden truncate text-sm text-muted sm:inline">{name}</span>
+              <Button variant="secondary" size="md" onClick={() => void signOut()}>
+                Déconnexion
+              </Button>
+            </div>
+          </header>
+
+          <nav aria-label="Navigation principale" className="-mx-4 overflow-x-auto px-4">
+            <ul className="flex gap-1">
+              {NAV.map((item) => (
+                <li key={item.to}>
+                  <NavLink
+                    to={item.to}
+                    end={item.end}
+                    className={({ isActive }) =>
+                      cn(
+                        'flex min-h-12 items-center whitespace-nowrap border-b-[3px] px-4 font-display text-lg uppercase tracking-wide',
+                        isActive ? 'border-primary text-text' : 'border-transparent text-muted hover:text-text',
+                      )
+                    }
+                  >
+                    {item.label}
+                  </NavLink>
+                </li>
+              ))}
+            </ul>
+          </nav>
         </div>
-      </header>
+      </div>
 
-      <nav aria-label="Navigation principale" className="-mx-4 overflow-x-auto border-b border-border px-4">
-        <ul className="flex gap-1">
-          {NAV.map((item) => (
-            <li key={item.to}>
-              <NavLink
-                to={item.to}
-                end={item.end}
-                className={({ isActive }) =>
-                  cn(
-                    'flex min-h-12 items-center whitespace-nowrap border-b-2 px-4 font-display text-lg uppercase tracking-wide',
-                    isActive ? 'border-primary text-text' : 'border-transparent text-muted hover:text-text',
-                  )
-                }
-              >
-                {item.label}
-              </NavLink>
-            </li>
-          ))}
-        </ul>
-      </nav>
-
-      <main className={cn('flex-1 pt-6 transition-opacity duration-100', navigation.state === 'loading' && 'opacity-60')}>
+      <main
+        className={cn(
+          'mx-auto w-full max-w-6xl flex-1 px-4 pb-8 pt-6 transition-opacity duration-100',
+          navigation.state === 'loading' && 'opacity-60',
+        )}
+      >
         <Outlet />
       </main>
     </div>

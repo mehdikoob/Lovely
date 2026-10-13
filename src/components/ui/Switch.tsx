@@ -27,12 +27,12 @@ export function Switch({ checked, onChange, label, description, disabled }: Prop
         aria-hidden="true"
         className={cn(
           'relative inline-flex h-8 w-14 shrink-0 items-center rounded-full border transition-colors duration-100',
-          checked ? 'border-primary bg-primary' : 'border-border bg-bg',
+          checked ? 'border-primary bg-primary' : 'border-border bg-border',
         )}
       >
         <span
           className={cn(
-            'inline-block size-6 rounded-full bg-text transition-transform duration-100',
+            'inline-block size-6 rounded-full bg-card shadow-card transition-transform duration-100',
             checked ? 'translate-x-7' : 'translate-x-1',
           )}
         />

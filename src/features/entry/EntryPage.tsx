@@ -256,7 +256,7 @@ export function EntryPage() {
 
       {/* Barre mobile : total de la commande en cours, accès rapide à l'éditeur */}
       {mode === 'order' && editor && editor.lines.length > 0 && (
-        <div className="fixed inset-x-0 bottom-0 z-10 border-t border-border bg-bg/95 px-4 py-3 backdrop-blur lg:hidden">
+        <div className="fixed inset-x-0 bottom-0 z-10 border-t border-border bg-card/95 px-4 py-3 shadow-card backdrop-blur lg:hidden">
           <button type="button" onClick={focusEditor} className="flex w-full items-center justify-between gap-3">
             <span className="font-display text-lg uppercase tracking-wide">
               Commande · {editor.lines.filter((l) => l.parent_line_id === null).length} ligne(s)

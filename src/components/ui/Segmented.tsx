@@ -26,7 +26,7 @@ export function Segmented<T extends string>({ label, value, options, onChange, d
             className={cn(
               'rounded-card border font-medium transition-colors duration-100 disabled:opacity-40',
               size === 'sm' ? 'min-h-10 px-3 text-sm' : 'min-h-12 px-4',
-              selected ? 'border-primary bg-primary text-text' : 'border-border bg-bg text-muted hover:text-text',
+              selected ? 'border-primary bg-primary text-on-primary' : 'border-border bg-bg text-muted hover:text-text',
             )}
           >
             {o.label}

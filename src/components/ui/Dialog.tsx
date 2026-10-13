@@ -33,7 +33,7 @@ export function Dialog({ open, onClose, title, children, footer, className }: Pr
         onClose()
       }}
       className={cn(
-        'm-0 h-dvh max-h-none w-full max-w-none bg-card p-0 text-text backdrop:bg-black/75',
+        'm-0 h-dvh max-h-none w-full max-w-none bg-card p-0 text-text backdrop:bg-text/40',
         'sm:m-auto sm:h-auto sm:max-h-[90dvh] sm:max-w-2xl sm:rounded-card sm:border sm:border-border',
         className,
       )}

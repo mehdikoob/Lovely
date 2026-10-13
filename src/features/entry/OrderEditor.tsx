@@ -185,6 +185,8 @@ function LineRow({ line, supplementLines, onChange, ctx, catalog, readOnly }: Li
   }, [catalog, product])
 
   const total = computeLineTotals(line)
+  // « Menu » pour les burgers, « Avec boisson » pour les Crousty et les salades.
+  const menuLabel = product?.menu_label === 'Avec boisson' ? 'Avec boisson' : 'Menu'
   const isProductLine = line.line_type !== 'discount' && line.line_type !== 'promo'
   const hasOptions = isProductLine && (variants.length > 0 || supplements.length > 0)
   const muted = line.line_type === 'free' || line.line_type === 'cancellation'
@@ -196,7 +198,7 @@ function LineRow({ line, supplementLines, onChange, ctx, catalog, readOnly }: Li
           <p className={cn('font-semibold', line.line_type === 'cancellation' && 'text-muted line-through')}>
             {line.product_name}
             {line.variant_name && <span className="font-normal text-muted"> · {line.variant_name}</span>}
-            {line.is_menu && <span className="font-normal text-gold"> · menu</span>}
+            {line.is_menu && <span className="font-normal text-gold"> · {menuLabel.toLocaleLowerCase('fr')}</span>}
           </p>
           {line.line_type !== 'sale' && (
             <p className={cn('text-xs uppercase tracking-wide', line.line_type === 'discount' ? 'text-primary' : 'text-muted')}>
@@ -232,7 +234,7 @@ function LineRow({ line, supplementLines, onChange, ctx, catalog, readOnly }: Li
           )}
           {line.menu_supplement_cents > 0 && isProductLine && (
             <Chip active={line.is_menu} onClick={() => onChange((prev) => toggleMenu(prev, line.id))}>
-              Menu +{formatEuros(line.menu_supplement_cents)}
+              {menuLabel} +{formatEuros(line.menu_supplement_cents)}
             </Chip>
           )}
           {isProductLine && (
@@ -420,7 +422,7 @@ function PaymentSection({ state, onChange, reference, total, readOnly }: Payment
               onClick={() => onChange((prev) => ({ ...prev, payment: { kind: 'single', payment_method_id: m.id } }))}
               className={cn(
                 'min-h-12 rounded-card border px-3 font-medium',
-                selected === m.id ? 'border-primary bg-primary text-text' : 'border-border bg-bg text-muted hover:text-text',
+                selected === m.id ? 'border-primary bg-primary text-on-primary' : 'border-border bg-bg text-muted hover:text-text',
               )}
             >
               {m.name}

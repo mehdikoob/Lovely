@@ -61,7 +61,7 @@ export function ProductPicker({ catalog, offers, disabled, onPickProduct, onPick
               onClick={() => setTab(t.id)}
               className={cn(
                 'min-h-12 shrink-0 whitespace-nowrap rounded-card border px-4 font-display uppercase tracking-wide',
-                tab === t.id ? 'border-primary bg-primary text-text' : 'border-border text-muted hover:text-text',
+                tab === t.id ? 'border-primary bg-primary text-on-primary' : 'border-border text-muted hover:text-text',
               )}
             >
               {t.label}

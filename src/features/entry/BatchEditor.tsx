@@ -121,7 +121,7 @@ function BatchForm({ catalog, ctx, channel, channels, onChannelChange, existing,
                     <Stepper label={`${product.name} seul`} value={q.single} disabled={readOnly} onChange={(v) => set(product.id, 'single', v)} />
                     {price.menu_supplement_cents !== null && (
                       <span className="flex items-center gap-2">
-                        <span className="text-sm text-gold">Menu</span>
+                        <span className="text-sm text-gold">{product.menu_label === 'Avec boisson' ? 'Avec boisson' : 'Menu'}</span>
                         <Stepper label={`${product.name} en menu`} value={q.menu} disabled={readOnly} onChange={(v) => set(product.id, 'menu', v)} />
                       </span>
                     )}
@@ -133,7 +133,7 @@ function BatchForm({ catalog, ctx, channel, channels, onChannelChange, existing,
         </section>
       ))}
 
-      <div className="sticky bottom-0 -mx-4 space-y-2 border-t border-border bg-bg/95 px-4 py-3 backdrop-blur">
+      <div className="sticky bottom-0 -mx-4 space-y-2 border-t border-border bg-card/95 px-4 py-3 shadow-card backdrop-blur">
         {error && <Alert tone="danger">{error}</Alert>}
         {saved && <Alert tone="success">Lot enregistré.</Alert>}
         <div className="flex items-center justify-between gap-3">
