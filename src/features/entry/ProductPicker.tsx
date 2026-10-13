@@ -51,7 +51,7 @@ export function ProductPicker({ catalog, offers, disabled, onPickProduct, onPick
       />
 
       {!searching && (
-        <div role="tablist" aria-label="Catégories" className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
+        <div role="tablist" aria-label="Catégories" className="flex flex-wrap gap-1.5">
           {tabs.map((t) => (
             <button
               key={t.id}
@@ -60,8 +60,10 @@ export function ProductPicker({ catalog, offers, disabled, onPickProduct, onPick
               aria-selected={tab === t.id}
               onClick={() => setTab(t.id)}
               className={cn(
-                'min-h-12 shrink-0 whitespace-nowrap rounded-card border px-4 font-display uppercase tracking-wide',
-                tab === t.id ? 'border-primary bg-primary text-on-primary' : 'border-border text-muted hover:text-text',
+                'min-h-12 whitespace-nowrap rounded-card border px-4 font-display uppercase tracking-wide',
+                tab === t.id
+                  ? 'border-primary bg-primary text-on-primary'
+                  : 'border-border bg-card text-muted hover:text-text',
               )}
             >
               {t.label}
