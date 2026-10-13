@@ -98,10 +98,11 @@ Ne jamais utiliser une couleur en dur : ajouter un token dans `theme.css`. Tout 
 
 ## Déploiement
 - Dépôt GitHub privé `mehdikoob/Lovely`, branche `main`.
-- Vercel : projet `lovelyfood81` (espace « Mehdi Koob's projects », offre Hobby pour la phase de test ; passage en Pro avant un usage commercial réel). Production : https://lovelyfood81.vercel.app. Chaque push sur `main` déploie la production ; les autres branches donnent des previews.
+- Vercel : projet `lovelyfood81` (espace « Mehdi Koob's projects », offre Hobby pour la phase de test ; passage en Pro avant un usage commercial réel). Production : https://lovelyfood81.vercel.app.
+- En Hobby, les déploiements depuis Git sont bloqués (« commit author did not have contributing access ») et la CLI l'est aussi si elle envoie les métadonnées Git. Procédure de mise en production (après confirmation du gérant) : `git archive HEAD` dans un dossier temporaire sans `.git`, y copier `.vercel/` (lien du projet) et `.vercelignore`, puis `npx vercel@latest deploy --prod --yes` depuis ce dossier. Vérifier ensuite que le CSS servi contient `f6f3ee`. En Pro, chaque push sur `main` déploiera la production.
 - Variables Vercel (Production et Preview) : `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` uniquement. Ne jamais ajouter l'intégration Supabase de Vercel (elle injecte la clé `service_role`).
 - Supabase → Authentication → URL Configuration : Site URL = l'URL de production ; Redirect URLs = `https://lovelyfood81.vercel.app/**`, `https://lovelyfood81-*.vercel.app/**` (previews) et `http://localhost:5173/**`.
-- Le connecteur Vercel de Claude n'a pas accès à l'espace « mehdi-koob-s-projects » (403) : les opérations Vercel se font dans le tableau de bord.
+- Le connecteur Vercel de Claude n'a pas accès à l'espace « mehdi-koob-s-projects » (403) : les opérations Vercel se font dans le tableau de bord ou par la CLI (connectée sur le PC du gérant).
 
 ## Sécurité et règles de travail
 - Front : uniquement `VITE_SUPABASE_URL` et `VITE_SUPABASE_ANON_KEY` (clé publishable). **Jamais** la clé `service_role` dans le code, le dépôt ou Vercel.
