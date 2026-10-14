@@ -3,11 +3,9 @@ import { isoDate, moneyInput, optionalMoneyInput, requiredText } from './common'
 
 export const PRODUCT_KINDS = ['item', 'formula', 'supplement'] as const
 export const FORMULA_ITEM_TYPES = ['bouchee', 'frites', 'boisson', 'sauce', 'autre'] as const
-export const PLATFORM_CHANNELS = ['uber_eats', 'deliveroo'] as const
 
 export type ProductKind = (typeof PRODUCT_KINDS)[number]
 export type FormulaItemType = (typeof FORMULA_ITEM_TYPES)[number]
-export type PlatformChannel = (typeof PLATFORM_CHANNELS)[number]
 
 export const PRODUCT_KIND_LABELS: Record<ProductKind, string> = {
   item: 'Produit',
@@ -21,11 +19,6 @@ export const FORMULA_ITEM_TYPE_LABELS: Record<FormulaItemType, string> = {
   boisson: 'Boisson',
   sauce: 'Sauces',
   autre: 'Autre',
-}
-
-export const CHANNEL_LABELS: Record<PlatformChannel, string> = {
-  uber_eats: 'Uber Eats',
-  deliveroo: 'Deliveroo',
 }
 
 // Catégorie ---------------------------------------------------------------------------
@@ -60,27 +53,6 @@ const formulaItemSchema = z.object({
   item_type: z.enum(FORMULA_ITEM_TYPES),
 })
 
-const channelPriceSchema = z
-  .object({
-    enabled: z.boolean(),
-    price: z.string(),
-    menu_supplement: z.string(),
-  })
-  .transform((v, ctx) => {
-    if (!v.enabled) return null
-    const price = moneyInput.safeParse(v.price)
-    if (!price.success) {
-      ctx.addIssue({ code: 'custom', path: ['price'], message: 'Montant invalide (ex. 6,50)' })
-      return z.NEVER
-    }
-    const menu = optionalMoneyInput.safeParse(v.menu_supplement)
-    if (!menu.success) {
-      ctx.addIssue({ code: 'custom', path: ['menu_supplement'], message: 'Montant invalide (ex. 3,00)' })
-      return z.NEVER
-    }
-    return { price_cents: price.data, menu_supplement_cents: menu.data }
-  })
-
 export const productSchema = z
   .object({
     name: requiredText('Nom'),
@@ -94,7 +66,6 @@ export const productSchema = z
     variants: z.array(variantSchema),
     formula_description: z.string().trim().max(300, { error: '300 caractères maximum' }),
     formula_items: z.array(formulaItemSchema),
-    channel_prices: z.object({ uber_eats: channelPriceSchema, deliveroo: channelPriceSchema }),
   })
   .superRefine((v, ctx) => {
     // Option menu : supplément obligatoire si activée.

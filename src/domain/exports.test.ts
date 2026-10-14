@@ -6,7 +6,6 @@ import {
   dailySummaryExport,
   franchiseVariant,
   paymentsExport,
-  payoutsExport,
   salesDetailExport,
   vatExport,
   type ExportLine,
@@ -197,7 +196,7 @@ describe('franchiseVariant', () => {
 })
 
 describe('autres exports', () => {
-  it('paiements, ajustements et versements', () => {
+  it('paiements et ajustements', () => {
     expect(
       paymentsExport([
         { service_date: '2026-10-13', payment_method_name: 'CB', payment_method_kind: 'card', paid_cents: 1000, adjustment_cents: -200, total_cents: 800 },
@@ -220,21 +219,6 @@ describe('autres exports', () => {
         },
       ]).rows,
     ).toEqual([['13/10/2026', '14/10/2026 10:00', 'Correction de CA', '', '-2,50', '0', '0,00', '-2,50', 'Erreur; saisie', 'lovelyfood']])
-
-    expect(
-      payoutsExport([
-        {
-          platform_name: 'Uber Eats',
-          period_start: '2026-10-01',
-          period_end: '2026-10-07',
-          expected_cents: 7000,
-          received_cents: 6950,
-          received_on: '2026-10-14',
-          status: 'discrepancy',
-          note: null,
-        },
-      ]).rows,
-    ).toEqual([['Uber Eats', '01/10/2026', '07/10/2026', '70,00', '69,50', '14/10/2026', '-0,50', 'Écart', '']])
   })
 
   it('le motif contenant un point-virgule est correctement échappé dans le fichier', () => {

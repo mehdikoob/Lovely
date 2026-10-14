@@ -39,6 +39,9 @@ npx supabase migration new <nom>   # nouvelle migration SQL
 - UUID générés côté client (`crypto.randomUUID()`).
 - Textes de l'interface en français.
 
+## Plateformes de livraison : retirées
+Le gérant n'utilise ni Uber Eats ni Deliveroo (décision du 14/10/2026) : page Plateformes, versements, commissions, prix par plateforme, paiement imposé par la plateforme et export des versements sont retirés de l'application. En base, les tables `platforms`, `platform_payouts`, `product_channel_prices` et les moyens de paiement de type `platform` restent (désactivés, vides) mais ne sont plus lus ; les valeurs d'énumération (`uber_eats`, `deliveroo`, `platform`) restent dans les types pour correspondre à la base. Ne pas réintroduire sans demande du gérant.
+
 ## Base de données (Supabase)
 - Migrations dans `supabase/migrations/`, nommées `<version>_<nom>.sql` ; la version doit correspondre à celle enregistrée sur le projet distant (`list_migrations`). Ne jamais modifier une migration déjà appliquée : en créer une nouvelle.
 - `supabase/seed.sql` : catalogue initial, idempotent (ignoré si des catégories existent). Mises à jour de catalogue appliquées en production ensuite : `supabase/catalog/*.sql` (scripts de données datés, à exécuter une seule fois). Catalogue actuel = seed + `20261014_menu_affiches.sql`.
@@ -57,7 +60,7 @@ npx supabase migration new <nom>   # nouvelle migration SQL
 - Messages d'erreur Auth traduits dans `features/auth/authErrors.ts`.
 
 ## Catalogue (`/catalogue`)
-- Règles pures dans `src/domain/catalog.ts` (ordre d'affichage, prix effectif par canal `resolveChannelPrice`, statut des offres) et schémas de formulaire dans `src/domain/schemas/catalog.ts`.
+- Règles pures dans `src/domain/catalog.ts` (ordre d'affichage, statut des offres) et schémas de formulaire dans `src/domain/schemas/catalog.ts`.
 - Accès aux données : `src/services/catalog.service.ts`. Hooks React Query : `features/catalog/useCatalog.ts`. Toute mutation invalide la clé `['catalog']`.
 - On ne supprime jamais un produit, une catégorie ou une variante déjà enregistrés : on les désactive. Les prix sont historisés automatiquement par la base.
 - Pages chargées à la demande (`lazy` dans `src/app/router.tsx`).
@@ -67,14 +70,14 @@ npx supabase migration new <nom>   # nouvelle migration SQL
 - État de l'éditeur : fonctions pures dans `features/entry/editor.ts`. Toute modification passe par une mise à jour fonctionnelle (`EditorUpdate`) pour qu'aucun appui rapide ne soit perdu.
 - Écriture : TOUJOURS via la file `features/entry/outbox.ts` (IndexedDB) → RPC `save_order(date, order, lines, payments)`, atomique et idempotente (UUID client). Une erreur réseau garde l'opération ; un refus serveur la marque « refusée » (Réessayer / Abandonner).
 - Brouillon de la commande en cours : `features/entry/editorDraft.ts` (IndexedDB, par journée).
+- Canaux proposés : Direct et Autre uniquement. Prix boutique identique partout.
 - Saisie par lot : une commande `entry_mode = batch` par canal et par journée, sans paiement (répartition à la clôture).
-- Les lignes portent un instantané (nom, prix, supplément menu, taux) ; changer de canal ou de mode recalcule les prix des lignes produits.
+- Les lignes portent un instantané (nom, prix, supplément menu, taux) ; changer de mode de vente recalcule prix et taux des lignes produits.
 
-## Clôture, journées, plateformes, paramètres, audit
+## Clôture, journées, paramètres, audit
 - `/cloture?date=` : comptages, rapprochement en direct (`src/domain/reconciliation.ts` : théorique par moyen, écarts, seuil, conditions de validation), répartition des paiements des lots (RPC `set_day_payments`), validation, réouverture (`reopen_day`), ajustements (ajout seul, ventilation HT/TVA via `splitTtc`).
 - `/journees?mois=` : vue mensuelle (statuts, CA, pire écart) et verrouillage du mois (`lock_month`, mois terminé et sans brouillon).
-- `/plateformes` : versements attendus/reçus (`src/domain/platforms.ts` : commission, échéance, statut). Le montant attendu est figé à l'enregistrement.
-- `/parametres` : seuil d'écart, fond de caisse, moyens de paiement (défaut unique), commissions et délais des plateformes.
+- `/parametres` : seuil d'écart, fond de caisse, moyens de paiement (défaut unique).
 - `/journal` : journal d'audit en lecture seule, mis en forme par `features/audit/auditFormat.ts`.
 - La file `outbox.ts` n'envoie qu'un lot à la fois (`flushOutbox` renvoie l'envoi en cours) et refait des passes pour les commandes ajoutées pendant l'envoi.
 
@@ -101,11 +104,10 @@ npx supabase migration new <nom>   # nouvelle migration SQL
 - Période dans l'URL : `?p=jour|semaine|mois|periode&d=AAAA-MM-JJ&du=…&au=…`.
 - Graphiques en HTML/CSS (`features/dashboard/charts.tsx`) : une seule série, barres `amount` (framboise), valeurs écrites en texte, info-bulle et vue tableau.
 - Alerte « aucune saisie » seulement après la première journée jamais saisie.
-- Seules les plateformes actives apparaissent à la saisie et dans Plateformes.
 
 ## Exports CSV (`/exports?du=&au=`)
 - Format : `src/domain/csv.ts` (séparateur `;`, montants « 6,50 » sans séparateur de milliers, dates JJ/MM/AAAA, CRLF, UTF-8 avec BOM).
-- Contenu : `src/domain/exports.ts` (ventes détaillées, synthèse journalière avec écarts, TVA par taux + mention art. 293 B en franchise, paiements, ajustements, versements). Aucun recalcul de prix : uniquement les montants stockés.
+- Contenu : `src/domain/exports.ts` (ventes détaillées, synthèse journalière avec écarts, TVA par taux + mention art. 293 B en franchise, paiements, ajustements, achats). Aucun recalcul de prix : uniquement les montants stockés.
 - Données : `services/exports.service.ts`, lecture paginée par 1 000 lignes (limite de l'API).
 - Correspondance données → exports et noms de fichiers : `features/exports/buildExports.ts`.
 - Franchise de TVA (décision du gérant) : la TVA n'apparaît nulle part dans l'interface ni dans les exports. `franchiseVariant` retire les colonnes HT/TVA (ventes, synthèse, ajustements), la synthèse porte la mention art. 293 B en dernière ligne, l'export « TVA par taux » est masqué. Le moteur reste en base et réapparaît automatiquement si `settings.vat_regime = 'assujetti'`.

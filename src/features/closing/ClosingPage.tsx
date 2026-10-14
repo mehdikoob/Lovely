@@ -119,9 +119,6 @@ function ClosingContent({ serviceDate, data, reference, previousFloatEnd, pendin
   const revenue = Number(summary?.revenue_ttc_cents ?? 0) + Number(summary?.sale_adjustments_cents ?? 0)
   const theoretical = data.payments.map((p) => ({ kind: p.payment_method_kind as PaymentKind, total_cents: Number(p.total_cents ?? 0) }))
   const recon = reconcile(revenue, theoretical, counts, settings)
-  const platformLines = data.payments
-    .filter((p) => p.payment_method_kind === 'platform')
-    .map((p) => ({ name: p.payment_method_name ?? '', total_cents: Number(p.total_cents ?? 0) }))
 
   const saveMutation = useClosingMutation(serviceDate, async (v: { counts: CountsUpdate; validate: boolean }) => {
     const target = day ?? (await ensureDay(serviceDate))
@@ -186,7 +183,7 @@ function ClosingContent({ serviceDate, data, reference, previousFloatEnd, pendin
 
       <Card className="space-y-4">
         <h2 className="text-2xl">Rapprochement</h2>
-        <ReconciliationTable recon={recon} platformLines={platformLines} thresholdCents={settings.discrepancy_threshold_cents} />
+        <ReconciliationTable recon={recon} thresholdCents={settings.discrepancy_threshold_cents} />
         <TextAreaField
           label={recon.needsComment ? 'Commentaire (obligatoire : écart au-delà du seuil)' : 'Commentaire (facultatif)'}
           disabled={!editable}

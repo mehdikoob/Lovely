@@ -1,16 +1,6 @@
 import { z } from 'zod'
 import { parseEuros } from '../money'
-import { isoDate, moneyInput, optionalMoneyInput, requiredText } from './common'
-
-/** Pourcentage saisi (« 30 », « 12,5 ») → points de base (30 % = 3000), entre 0 et 100 %. */
-export const percentInput = z.string().transform((value, ctx) => {
-  const bp = parseEuros(value)
-  if (bp === null || bp < 0 || bp > 10000) {
-    ctx.addIssue({ code: 'custom', message: 'Pourcentage invalide (0 à 100)' })
-    return z.NEVER
-  }
-  return bp
-})
+import { moneyInput, optionalMoneyInput, requiredText } from './common'
 
 /** Montant signé (ajustement : « -2,50 » ou « 3 »), non nul. */
 const signedMoneyInput = z.string().transform((value, ctx) => {
@@ -71,35 +61,6 @@ export type SettingsForm = z.input<typeof settingsSchema>
 
 export const paymentMethodSchema = z.object({
   name: requiredText('Nom', 40),
-  kind: z.enum(['cash', 'card', 'meal_voucher', 'platform', 'other']),
+  kind: z.enum(['cash', 'card', 'meal_voucher', 'other']),
   active: z.boolean(),
 })
-
-export const platformSchema = z.object({
-  commission: percentInput,
-  payout_delay_days: z
-    .string()
-    .trim()
-    .regex(/^\d{1,3}$/, { error: 'Nombre de jours invalide' })
-    .transform(Number),
-  active: z.boolean(),
-})
-
-// Versement plateforme ---------------------------------------------------------------------------
-
-export const payoutSchema = z
-  .object({
-    platform_id: z.uuid({ error: 'Plateforme requise' }),
-    period_start: isoDate,
-    period_end: isoDate,
-    received: optionalMoneyInput,
-    received_on: z.union([isoDate, z.literal('')]),
-    note: z.string().trim().max(300, { error: '300 caractères maximum' }),
-  })
-  .refine((v) => v.period_end >= v.period_start, { path: ['period_end'], error: 'La fin doit suivre le début' })
-  .refine((v) => v.received === null || v.received_on !== '', {
-    path: ['received_on'],
-    error: 'Date de réception requise',
-  })
-
-export type PayoutForm = z.input<typeof payoutSchema>

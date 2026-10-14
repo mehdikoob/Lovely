@@ -7,14 +7,12 @@ import { supabase } from './supabase'
 
 export type SalesDay = Tables<'sales_days'>
 export type PaymentMethod = Tables<'payment_methods'>
-export type Platform = Tables<'platforms'>
 export type Settings = Tables<'settings'>
 export type VatRate = Tables<'vat_rates'>
 
 export type EntryReference = {
   settings: Settings
   paymentMethods: PaymentMethod[]
-  platforms: Platform[]
   vatRates: VatRate[]
 }
 
@@ -23,18 +21,19 @@ export type DayData = {
   orders: DayOrder[]
 }
 
-/** Données de référence de la saisie : paramètres, moyens de paiement, plateformes, taux de TVA. */
+/**
+ * Données de référence de la saisie : paramètres, moyens de paiement, taux de TVA.
+ * Les moyens de paiement « plateforme » (Uber Eats, Deliveroo) ne sont plus utilisés : ils sont exclus.
+ */
 export async function fetchEntryReference(): Promise<EntryReference> {
-  const [settings, paymentMethods, platforms, vatRates] = await Promise.all([
+  const [settings, paymentMethods, vatRates] = await Promise.all([
     supabase.from('settings').select('*').single(),
-    supabase.from('payment_methods').select('*').order('sort_order'),
-    supabase.from('platforms').select('*'),
+    supabase.from('payment_methods').select('*').neq('kind', 'platform').order('sort_order'),
     supabase.from('vat_rates').select('*'),
   ])
   return {
     settings: unwrap(settings),
     paymentMethods: unwrap(paymentMethods),
-    platforms: unwrap(platforms),
     vatRates: unwrap(vatRates),
   }
 }

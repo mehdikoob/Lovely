@@ -10,7 +10,6 @@ const NAV = [
   { to: ROUTES.entry, label: 'Saisie', end: false },
   { to: ROUTES.closing, label: 'Clôture', end: false },
   { to: ROUTES.days, label: 'Journées', end: false },
-  { to: ROUTES.payouts, label: 'Plateformes', end: false },
   { to: ROUTES.purchases, label: 'Achats', end: false },
   { to: ROUTES.stock, label: 'Stock', end: false },
   { to: ROUTES.exports, label: 'Exports', end: false },

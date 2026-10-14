@@ -20,7 +20,6 @@ const PAYMENT_KIND: Record<PaymentKind, string> = {
   platform: 'Plateforme',
   other: 'Autre',
 }
-const PAYOUT_STATUS: Record<string, string> = { pending: 'En attente', received: 'Reçu', discrepancy: 'Écart' }
 
 type N = number | null
 const n = (v: N | undefined) => Number(v ?? 0)
@@ -347,40 +346,7 @@ export function franchiseVariant(kind: FranchiseExport, table: CsvTable): CsvTab
   return { headers: keep.map((i) => layout.rename[table.headers[i]!] ?? table.headers[i]!), rows }
 }
 
-// 6. Versements des plateformes ----------------------------------------------------------------------
-
-export type ExportPayout = {
-  platform_name: string
-  period_start: string
-  period_end: string
-  expected_cents: number
-  received_cents: number | null
-  received_on: string | null
-  status: string
-  note: string | null
-}
-
-export function payoutsExport(payouts: readonly ExportPayout[]): CsvTable {
-  const rows = [...payouts]
-    .sort((a, b) => a.period_start.localeCompare(b.period_start) || a.platform_name.localeCompare(b.platform_name, 'fr'))
-    .map((p) => [
-      p.platform_name,
-      csvDate(p.period_start),
-      csvDate(p.period_end),
-      csvAmount(p.expected_cents),
-      csvAmount(p.received_cents),
-      csvDate(p.received_on),
-      csvAmount(p.received_cents === null ? null : p.received_cents - p.expected_cents),
-      PAYOUT_STATUS[p.status] ?? p.status,
-      p.note ?? '',
-    ])
-  return {
-    headers: ['Plateforme', 'Période du', 'Période au', 'Montant attendu', 'Montant reçu', 'Reçu le', 'Écart', 'Statut', 'Note'],
-    rows,
-  }
-}
-
-// 7. Achats de marchandises -------------------------------------------------------------------------
+// 6. Achats de marchandises -------------------------------------------------------------------------
 
 /** Achats de la période, annulés compris (signalés), avec le prix unitaire calculé. */
 export function purchasesExport(purchases: readonly Purchase[]): CsvTable {

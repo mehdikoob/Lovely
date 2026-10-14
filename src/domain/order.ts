@@ -149,35 +149,21 @@ export type PaymentChoice =
   | { kind: 'single'; payment_method_id: string | null }
   | { kind: 'split'; payments: PaymentLine[] }
 
-export type PlatformRef = { channel: Channel; payment_method_id: string | null }
-
-/** Moyen de paiement imposé par le canal (plateforme de livraison), sinon null. */
-export function channelPaymentMethod(channel: Channel, platforms: readonly PlatformRef[]): string | null {
-  if (channel === 'direct' || channel === 'other') return null
-  return platforms.find((p) => p.channel === channel)?.payment_method_id ?? null
-}
-
 export type PaymentResolution = { ok: true; payments: PaymentLine[] } | { ok: false; error: string }
 
 /**
  * Paiements à enregistrer pour une commande :
  * - commande annulée ou total nul : aucun paiement
- * - plateforme : un paiement du total via le moyen de la plateforme
  * - paiement simple : un paiement du total via le moyen choisi
  * - paiement réparti : la somme doit égaler le total
  */
 export function resolvePayments(
   total: Cents,
   status: OrderStatus,
-  channel: Channel,
   choice: PaymentChoice,
-  platforms: readonly PlatformRef[],
   newId: () => string,
 ): PaymentResolution {
   if (status === 'cancelled' || total === 0) return { ok: true, payments: [] }
-
-  const forced = channelPaymentMethod(channel, platforms)
-  if (forced) return { ok: true, payments: [{ id: newId(), payment_method_id: forced, amount_cents: total }] }
 
   if (choice.kind === 'single') {
     if (!choice.payment_method_id) return { ok: false, error: 'Choisis un moyen de paiement.' }

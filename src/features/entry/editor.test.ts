@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { Category, Offer, Product, ProductChannelPrice } from '@/services/catalog.service'
+import type { Category, Offer, Product } from '@/services/catalog.service'
 import {
   addDiscount,
   addOffer,
@@ -12,7 +12,6 @@ import {
   editorFromOrder,
   emptyEditor,
   removeLine,
-  setChannel,
   setLineType,
   setQuantity,
   toggleMenu,
@@ -36,7 +35,6 @@ const crispy = {
 } as Product
 const cheddar = { ...crispy, id: 'p-cheddar', name: 'Cheddar', kind: 'supplement', price_cents: 50, menu_supplement_cents: null } as Product
 const offer = { ...base, id: 'o-1', name: 'Bouchées +1 €', price_cents: 100, starts_on: '', ends_on: '', description: '', condition: '' } as Offer
-const uberPrice = { id: 'cp', product_id: 'p-crispy', channel: 'uber_eats', price_cents: 790, menu_supplement_cents: null } as ProductChannelPrice
 
 const ctx: PricingContext = {
   regime: 'franchise',
@@ -45,10 +43,8 @@ const ctx: PricingContext = {
     [cheddar.id, cheddar],
   ]),
   categoriesById: new Map([[category.id, category]]),
-  channelPrices: [uberPrice],
   vatRatesById: new Map(),
 }
-const platforms = [{ channel: 'uber_eats' as const, payment_method_id: 'pm-uber' }]
 
 describe('éditeur de commande', () => {
   it('ajoute un produit et incrémente au second appui', () => {
@@ -84,16 +80,6 @@ describe('éditeur de commande', () => {
     expect(s.lines.map((l) => l.line_type)).toEqual(['free', 'free'])
   })
 
-  it('applique le prix Uber Eats au changement de canal, et le paiement de la plateforme', () => {
-    let s = addProduct(emptyEditor(newId, 'pm-cash'), crispy, ctx, newId)
-    s = toggleMenu(s, s.lines[0]!.id)
-    s = setChannel(s, 'uber_eats', ctx)
-    expect(s.service_mode).toBe('delivery')
-    expect(s.lines[0]).toMatchObject({ unit_price_cents: 790, menu_supplement_cents: 300 })
-    const r = buildPayload(s, platforms, newId)
-    expect(r.ok && r.payload.payments).toMatchObject([{ payment_method_id: 'pm-uber', amount_cents: 1090 }])
-  })
-
   it('ajoute une offre promo et une remise', () => {
     let s = addProduct(emptyEditor(newId, 'pm-cash'), crispy, ctx, newId)
     s = addOffer(s, offer, ctx, newId)
@@ -103,7 +89,7 @@ describe('éditeur de commande', () => {
       ['promo', 100],
       ['discount', 75],
     ])
-    const r = buildPayload(s, platforms, newId)
+    const r = buildPayload(s, newId)
     expect(r.ok && r.payload.payments[0]?.amount_cents).toBe(675)
   })
 
@@ -113,14 +99,14 @@ describe('éditeur de commande', () => {
   })
 
   it('refuse une commande vide ou sans moyen de paiement', () => {
-    expect(buildPayload(emptyEditor(newId, 'pm-cash'), platforms, newId)).toEqual({ ok: false, error: 'La commande est vide.' })
+    expect(buildPayload(emptyEditor(newId, 'pm-cash'), newId)).toEqual({ ok: false, error: 'La commande est vide.' })
     const s = addProduct(emptyEditor(newId, null), crispy, ctx, newId)
-    expect(buildPayload(s, platforms, newId).ok).toBe(false)
+    expect(buildPayload(s, newId).ok).toBe(false)
   })
 
   it('bloque si un taux de TVA manque en régime assujetti', () => {
     const s = addProduct(emptyEditor(newId, 'pm-cash'), crispy, { ...ctx, regime: 'assujetti' }, newId)
-    const r = buildPayload(s, platforms, newId)
+    const r = buildPayload(s, newId)
     expect(r).toEqual({ ok: false, error: 'Taux de TVA non défini pour « Crispy » : à paramétrer.' })
   })
 
@@ -145,7 +131,7 @@ describe('éditeur de commande', () => {
   it('duplique une commande avec de nouveaux identifiants cohérents', () => {
     let s = addProduct(emptyEditor(newId, 'pm-cash'), crispy, ctx, newId)
     s = addSupplement(s, s.lines[0]!.id, cheddar, ctx, newId)
-    const r = buildPayload(s, platforms, newId)
+    const r = buildPayload(s, newId)
     if (!r.ok) throw new Error(r.error)
     const order = { ...r.payload, createdAt: '2026-10-13T18:00:00Z' }
 

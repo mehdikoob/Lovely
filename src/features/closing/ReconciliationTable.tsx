@@ -16,12 +16,11 @@ function Diff({ cents, exceeds }: { cents: number | null; exceeds: boolean }) {
 
 type Props = {
   recon: Reconciliation
-  platformLines: Array<{ name: string; total_cents: number }>
   thresholdCents: number
 }
 
 /** Théorique / réel / écart par moyen de paiement. */
-export function ReconciliationTable({ recon, platformLines, thresholdCents }: Props) {
+export function ReconciliationTable({ recon, thresholdCents }: Props) {
   return (
     <div className="space-y-2">
       <div className="overflow-x-auto rounded-card border border-border">
@@ -42,15 +41,6 @@ export function ReconciliationTable({ recon, platformLines, thresholdCents }: Pr
                 <td className="px-3 py-2 text-right">{l.actual === null ? <span className="text-muted">non saisi</span> : formatEuros(l.actual)}</td>
                 <td className="px-3 py-2 text-right">
                   <Diff cents={l.diff} exceeds={l.exceeds} />
-                </td>
-              </tr>
-            ))}
-            {platformLines.map((p) => (
-              <tr key={p.name}>
-                <td className="px-3 py-2">{p.name}</td>
-                <td className="px-3 py-2 text-right text-amount">{formatEuros(p.total_cents)}</td>
-                <td colSpan={2} className="px-3 py-2 text-right text-sm text-muted">
-                  suivi dans Plateformes
                 </td>
               </tr>
             ))}

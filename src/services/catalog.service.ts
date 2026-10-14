@@ -1,4 +1,4 @@
-import type { PlatformChannel, ProductKind, FormulaItemType } from '@/domain/schemas/catalog'
+import type { ProductKind, FormulaItemType } from '@/domain/schemas/catalog'
 import type { Tables } from '@/types/database'
 import { unwrap } from './result'
 import { supabase } from './supabase'
@@ -8,7 +8,6 @@ export type Product = Tables<'products'>
 export type ProductVariant = Tables<'product_variants'>
 export type Formula = Tables<'formulas'>
 export type FormulaItem = Tables<'formula_items'>
-export type ProductChannelPrice = Tables<'product_channel_prices'>
 export type CategorySupplement = Tables<'category_supplements'>
 export type Offer = Tables<'offers'>
 export type PriceHistoryEntry = Tables<'price_history'>
@@ -19,21 +18,19 @@ export type CatalogData = {
   variants: ProductVariant[]
   formulas: Formula[]
   formulaItems: FormulaItem[]
-  channelPrices: ProductChannelPrice[]
   categorySupplements: CategorySupplement[]
 }
 
 // Lecture ------------------------------------------------------------------------------
 
 export async function fetchCatalog(): Promise<CatalogData> {
-  const [categories, products, variants, formulas, formulaItems, channelPrices, categorySupplements] =
+  const [categories, products, variants, formulas, formulaItems, categorySupplements] =
     await Promise.all([
       supabase.from('categories').select('*').order('sort_order'),
       supabase.from('products').select('*').order('sort_order'),
       supabase.from('product_variants').select('*').order('sort_order'),
       supabase.from('formulas').select('*'),
       supabase.from('formula_items').select('*').order('sort_order'),
-      supabase.from('product_channel_prices').select('*'),
       supabase.from('category_supplements').select('*').order('sort_order'),
     ])
   return {
@@ -42,7 +39,6 @@ export async function fetchCatalog(): Promise<CatalogData> {
     variants: unwrap(variants),
     formulas: unwrap(formulas),
     formulaItems: unwrap(formulaItems),
-    channelPrices: unwrap(channelPrices),
     categorySupplements: unwrap(categorySupplements),
   }
 }
@@ -140,14 +136,13 @@ export type ProductInput = {
     description: string
     items: Array<{ id: string; label: string; quantity: number; item_type: FormulaItemType; sort_order: number }>
   } | null
-  channelPrices: Record<PlatformChannel, { price_cents: number; menu_supplement_cents: number | null } | null>
 }
 
 /**
- * Enregistre un produit et ses dépendances (variantes, composition, prix par canal).
+ * Enregistre un produit et ses dépendances (variantes, composition).
  * Les variantes existantes ne sont jamais supprimées : on les désactive.
  */
-export async function saveProduct(input: ProductInput, existingChannels: readonly PlatformChannel[]): Promise<void> {
+export async function saveProduct(input: ProductInput): Promise<void> {
   const row = {
     category_id: input.category_id,
     name: input.name,
@@ -197,20 +192,6 @@ export async function saveProduct(input: ProductInput, existingChannels: readonl
           .from('formula_items')
           .insert(input.formula.items.map((item) => ({ ...item, formula_id: formula.id }))),
       )
-    }
-  }
-
-  // Prix par canal
-  for (const channel of Object.keys(input.channelPrices) as PlatformChannel[]) {
-    const price = input.channelPrices[channel]
-    if (price) {
-      unwrap(
-        await supabase
-          .from('product_channel_prices')
-          .upsert({ product_id: input.id, channel, ...price }, { onConflict: 'product_id,channel' }),
-      )
-    } else if (existingChannels.includes(channel)) {
-      unwrap(await supabase.from('product_channel_prices').delete().eq('product_id', input.id).eq('channel', channel))
     }
   }
 }

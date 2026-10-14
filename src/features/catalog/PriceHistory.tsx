@@ -1,6 +1,5 @@
 import { Amount } from '@/components/ui'
 import { formatEuros } from '@/domain/money'
-import { CHANNEL_LABELS, type PlatformChannel } from '@/domain/schemas/catalog'
 import { formatDateTime } from '@/lib/dates'
 import { usePriceHistory } from './useCatalog'
 
@@ -18,9 +17,6 @@ export function PriceHistory({ productId }: { productId: string }) {
         <li key={entry.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
           <span className="text-muted tabular">
             {formatDateTime(entry.valid_from)}
-            {entry.channel && entry.channel in CHANNEL_LABELS && (
-              <span className="ml-2 text-text">· {CHANNEL_LABELS[entry.channel as PlatformChannel]}</span>
-            )}
           </span>
           <span className="flex items-center gap-3">
             <Amount cents={entry.price_cents} />

@@ -1,9 +1,7 @@
 import { nextSortOrder, sortByOrder } from '@/domain/catalog'
 import { formatAmountInput } from '@/domain/money'
-import type { PlatformChannel, ProductForm, ProductValues } from '@/domain/schemas/catalog'
+import type { ProductForm, ProductValues } from '@/domain/schemas/catalog'
 import type { CatalogData, Product, ProductInput } from '@/services/catalog.service'
-
-const EMPTY_CHANNEL = { enabled: false, price: '', menu_supplement: '' }
 
 /** Pré-remplit le formulaire à partir d'un produit existant, ou d'un produit vierge. */
 export function productToForm(product: Product | null, data: CatalogData, defaultCategoryId: string): ProductForm {
@@ -20,22 +18,11 @@ export function productToForm(product: Product | null, data: CatalogData, defaul
       variants: [],
       formula_description: '',
       formula_items: [],
-      channel_prices: { uber_eats: EMPTY_CHANNEL, deliveroo: EMPTY_CHANNEL },
     }
   }
 
   const formula = data.formulas.find((f) => f.product_id === product.id)
   const items = formula ? sortByOrder(data.formulaItems.filter((i) => i.formula_id === formula.id)) : []
-  const channel = (c: PlatformChannel) => {
-    const p = data.channelPrices.find((cp) => cp.product_id === product.id && cp.channel === c)
-    return p
-      ? {
-          enabled: true,
-          price: formatAmountInput(p.price_cents),
-          menu_supplement: p.menu_supplement_cents === null ? '' : formatAmountInput(p.menu_supplement_cents),
-        }
-      : EMPTY_CHANNEL
-  }
 
   return {
     name: product.name,
@@ -59,7 +46,6 @@ export function productToForm(product: Product | null, data: CatalogData, defaul
       quantity: String(i.quantity),
       item_type: i.item_type,
     })),
-    channel_prices: { uber_eats: channel('uber_eats'), deliveroo: channel('deliveroo') },
   }
 }
 
@@ -91,14 +77,5 @@ export function formToInput(
             items: values.formula_items.map((item, i) => ({ ...item, sort_order: i + 1 })),
           }
         : null,
-    channelPrices: values.channel_prices,
   }
-}
-
-/** Canaux ayant déjà un prix spécifique enregistré (pour savoir quoi supprimer). */
-export function existingChannels(productId: string, data: CatalogData): PlatformChannel[] {
-  return data.channelPrices
-    .filter((cp) => cp.product_id === productId)
-    .map((cp) => cp.channel)
-    .filter((c): c is PlatformChannel => c === 'uber_eats' || c === 'deliveroo')
 }

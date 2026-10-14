@@ -146,7 +146,6 @@ export function DashboardPage() {
           period={period}
           today={today}
           settings={reference.data.settings}
-          hasActivePlatform={reference.data.platforms.some((p) => p.active)}
           stale={data.isPlaceholderData}
         />
       )}
@@ -161,11 +160,10 @@ type ContentProps = {
   period: ReturnType<typeof resolvePeriod>
   today: string
   settings: { vat_regime: 'franchise' | 'assujetti'; cash_count_includes_float: boolean; discrepancy_threshold_cents: number }
-  hasActivePlatform: boolean
   stale: boolean
 }
 
-function DashboardContent({ data, period, today, settings, hasActivePlatform, stale }: ContentProps) {
+function DashboardContent({ data, period, today, settings, stale }: ContentProps) {
   const current = computeTotals(data, period.from, period.to)
   const previous = computeTotals(data, period.prevFrom, period.prevTo)
   const payments = data.payments.map((p) => ({ ...p, payment_method_kind: p.payment_method_kind as PaymentKind | null }))
@@ -214,7 +212,7 @@ function DashboardContent({ data, period, today, settings, hasActivePlatform, st
       </div>
 
       {/* Alertes */}
-      {(alertCount > 0 || data.pendingPayoutsCents > 0) && (
+      {alertCount > 0 && (
         <Card className="space-y-3 border-primary/50">
           <h2 className="text-2xl">Alertes</h2>
           <ul className="space-y-2 text-sm">
@@ -247,11 +245,6 @@ function DashboardContent({ data, period, today, settings, hasActivePlatform, st
                 </span>
               </li>
             )}
-            {data.pendingPayoutsCents > 0 && (
-              <AlertItem to={ROUTES.payouts} tone="accent">
-                {formatEuros(data.pendingPayoutsCents)} de versements plateformes en attente
-              </AlertItem>
-            )}
           </ul>
         </Card>
       )}
@@ -277,7 +270,6 @@ function DashboardContent({ data, period, today, settings, hasActivePlatform, st
         <Card className="space-y-3">
           <h2 className="text-2xl">Par canal</h2>
           <BarList items={shareItems(byChannel)} empty="Aucune vente sur la période." />
-          {!hasActivePlatform && <p className="text-xs text-muted">Aucune plateforme de livraison active.</p>}
         </Card>
         <Card className="space-y-3">
           <h2 className="text-2xl">Top produits</h2>

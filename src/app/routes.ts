@@ -4,7 +4,6 @@ export const ROUTES = {
   entry: '/saisie',
   closing: '/cloture',
   days: '/journees',
-  payouts: '/plateformes',
   purchases: '/achats',
   stock: '/stock',
   exports: '/exports',

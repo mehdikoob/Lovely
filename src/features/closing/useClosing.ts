@@ -34,7 +34,6 @@ export function useClosingMutation<TVariables, TResult = void>(
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: closingKeys.all }),
         queryClient.invalidateQueries({ queryKey: entryKeys.day(serviceDate) }),
-        queryClient.invalidateQueries({ queryKey: ['payouts'] }),
       ])
     },
   })

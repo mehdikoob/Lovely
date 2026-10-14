@@ -80,7 +80,7 @@ export function EntryPage() {
 
   async function saveOrder() {
     if (!editor || !pricing.reference) return
-    const result = buildPayload(editor, pricing.reference.platforms, newId)
+    const result = buildPayload(editor, newId)
     if (!result.ok) {
       setSaveError(result.error)
       return
@@ -182,13 +182,7 @@ export function EntryPage() {
             catalog={pricing.catalog}
             ctx={pricing.ctx}
             orders={orders}
-            channels={(['direct', 'uber_eats', 'deliveroo', 'other'] as const).filter(
-              (c) =>
-                c === 'direct' ||
-                c === 'other' ||
-                pricing.reference!.platforms.some((p) => p.channel === c && p.active) ||
-                orders.some((o) => o.order.entry_mode === 'batch' && o.order.channel === c),
-            )}
+            channels={['direct', 'other']}
             readOnly={readOnly}
             onSave={saveBatch}
           />

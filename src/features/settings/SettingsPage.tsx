@@ -5,11 +5,11 @@ import { ROUTES } from '@/app/routes'
 import { Alert, Badge, BrushStroke, Button, Card, Field, SelectField, Switch } from '@/components/ui'
 import { nextSortOrder } from '@/domain/catalog'
 import { formatAmountInput } from '@/domain/money'
-import { paymentMethodSchema, platformSchema, settingsSchema, type SettingsForm } from '@/domain/schemas/closing'
+import { paymentMethodSchema, settingsSchema, type SettingsForm } from '@/domain/schemas/closing'
 import { pathErrors } from '@/domain/schemas/common'
 import { errorMessage } from '@/lib/errors'
-import type { EntryReference, PaymentMethod, Platform } from '@/services/entry.service'
-import { savePaymentMethod, setDefaultPaymentMethod, updatePlatform, updateSettings } from '@/services/settings.service'
+import type { EntryReference, PaymentMethod } from '@/services/entry.service'
+import { savePaymentMethod, setDefaultPaymentMethod, updateSettings } from '@/services/settings.service'
 import { entryKeys, useEntryReference } from '@/features/entry/useEntry'
 import { SupabaseStatus } from '@/features/system/SupabaseStatus'
 
@@ -42,7 +42,6 @@ export function SettingsPage() {
         <>
           <CashSettings reference={reference.data} />
           <PaymentMethods reference={reference.data} />
-          <Platforms reference={reference.data} />
           <Card className="space-y-2">
             <h2 className="text-2xl">TVA</h2>
             <p className="text-sm text-muted">
@@ -171,7 +170,7 @@ function PaymentMethods({ reference }: { reference: EntryReference }) {
               {m.is_default && <Badge tone="accent">Par défaut</Badge>}
             </span>
             <span className="flex items-center gap-2">
-              {!m.is_default && m.active && m.kind !== 'platform' && (
+              {!m.is_default && m.active && (
                 <Button variant="ghost" size="md" disabled={makeDefault.isPending} onClick={() => makeDefault.mutate(m.id)}>
                   Par défaut
                 </Button>
@@ -203,85 +202,5 @@ function PaymentMethods({ reference }: { reference: EntryReference }) {
         </Button>
       </div>
     </Card>
-  )
-}
-
-function Platforms({ reference }: { reference: EntryReference }) {
-  return (
-    <Card className="space-y-4">
-      <h2 className="text-2xl">Plateformes de livraison</h2>
-      {reference.platforms.map((p) => (
-        <PlatformRow key={p.id} platform={p} />
-      ))}
-    </Card>
-  )
-}
-
-function PlatformRow({ platform }: { platform: Platform }) {
-  const [form, setForm] = useState({
-    commission: formatAmountInput(platform.commission_bp),
-    payout_delay_days: String(platform.payout_delay_days),
-    active: platform.active,
-  })
-  const [errors, setErrors] = useState<Record<string, string>>({})
-  const [saved, setSaved] = useState(false)
-  const mutation = useReferenceMutation((v: { commission_bp: number; payout_delay_days: number; active: boolean }) =>
-    updatePlatform(platform.id, v),
-  )
-
-  function save() {
-    const parsed = platformSchema.safeParse(form)
-    if (!parsed.success) {
-      setErrors(pathErrors(parsed.error))
-      return
-    }
-    setErrors({})
-    mutation.mutate(
-      { commission_bp: parsed.data.commission, payout_delay_days: parsed.data.payout_delay_days, active: parsed.data.active },
-      { onSuccess: () => setSaved(true) },
-    )
-  }
-
-  return (
-    <div className="space-y-3 rounded-card border border-border p-3">
-      <h3 className="text-lg text-amount">{platform.name}</h3>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field
-          label="Commission (%)"
-          inputMode="decimal"
-          value={form.commission}
-          error={errors.commission}
-          onChange={(e) => {
-            setSaved(false)
-            setForm((f) => ({ ...f, commission: e.target.value }))
-          }}
-          className="tabular"
-        />
-        <Field
-          label="Délai de versement (jours)"
-          inputMode="numeric"
-          value={form.payout_delay_days}
-          error={errors.payout_delay_days}
-          onChange={(e) => {
-            setSaved(false)
-            setForm((f) => ({ ...f, payout_delay_days: e.target.value }))
-          }}
-          className="tabular"
-        />
-      </div>
-      <Switch
-        label="Active"
-        checked={form.active}
-        onChange={(active) => {
-          setSaved(false)
-          setForm((f) => ({ ...f, active }))
-        }}
-      />
-      {mutation.isError && <Alert tone="danger">{errorMessage(mutation.error)}</Alert>}
-      {saved && <Alert tone="success">{platform.name} enregistrée.</Alert>}
-      <Button variant="secondary" size="md" disabled={mutation.isPending} onClick={save}>
-        Enregistrer {platform.name}
-      </Button>
-    </div>
   )
 }

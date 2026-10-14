@@ -2,21 +2,18 @@ import { useState, type FormEvent, type ReactNode } from 'react'
 import { Alert, Button, Dialog, Field, SelectField, Switch, TextAreaField, cn } from '@/components/ui'
 import { sortByOrder } from '@/domain/catalog'
 import {
-  CHANNEL_LABELS,
   FORMULA_ITEM_TYPES,
   FORMULA_ITEM_TYPE_LABELS,
-  PLATFORM_CHANNELS,
   PRODUCT_KINDS,
   PRODUCT_KIND_LABELS,
   productSchema,
-  type PlatformChannel,
   type ProductForm,
 } from '@/domain/schemas/catalog'
 import { pathErrors } from '@/domain/schemas/common'
 import { errorMessage } from '@/lib/errors'
 import { saveProduct, type CatalogData, type Product, type ProductInput } from '@/services/catalog.service'
 import { PriceHistory } from './PriceHistory'
-import { existingChannels, formToInput, productToForm } from './productForm'
+import { formToInput, productToForm } from './productForm'
 import { useCatalogMutation } from './useCatalog'
 
 type Props = {
@@ -30,9 +27,7 @@ export function ProductDialog({ data, product, defaultCategoryId, onClose }: Pro
   const [productId] = useState(() => product?.id ?? crypto.randomUUID())
   const [form, setForm] = useState<ProductForm>(() => productToForm(product, data, defaultCategoryId))
   const [errors, setErrors] = useState<Record<string, string>>({})
-  const mutation = useCatalogMutation((v: { input: ProductInput; channels: PlatformChannel[] }) =>
-    saveProduct(v.input, v.channels),
-  )
+  const mutation = useCatalogMutation((input: ProductInput) => saveProduct(input))
 
   const set = <K extends keyof ProductForm>(key: K, value: ProductForm[K]) => setForm((f) => ({ ...f, [key]: value }))
 
@@ -45,7 +40,7 @@ export function ProductDialog({ data, product, defaultCategoryId, onClose }: Pro
     }
     setErrors({})
     mutation.mutate(
-      { input: formToInput(parsed.data, product, productId, data), channels: existingChannels(productId, data) },
+      formToInput(parsed.data, product, productId, data),
       { onSuccess: onClose },
     )
   }
@@ -253,45 +248,6 @@ export function ProductDialog({ data, product, defaultCategoryId, onClose }: Pro
             </Button>
           </Section>
         )}
-
-        <Section title="Prix plateformes" hint="Facultatif : par défaut, le prix boutique s'applique partout.">
-          {PLATFORM_CHANNELS.map((channel) => {
-            const cp = form.channel_prices[channel]
-            const update = (patch: Partial<typeof cp>) =>
-              set('channel_prices', { ...form.channel_prices, [channel]: { ...cp, ...patch } })
-            return (
-              <div key={channel} className="space-y-3">
-                <Switch
-                  label={`Prix spécifique ${CHANNEL_LABELS[channel]}`}
-                  checked={cp.enabled}
-                  onChange={(enabled) => update({ enabled, price: cp.price || form.price })}
-                />
-                {cp.enabled && (
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <Field
-                      label={`Prix ${CHANNEL_LABELS[channel]} (€)`}
-                      inputMode="decimal"
-                      value={cp.price}
-                      error={errors[`channel_prices.${channel}.price`]}
-                      onChange={(e) => update({ price: e.target.value })}
-                      className="tabular"
-                    />
-                    {form.has_menu && (
-                      <Field
-                        label="Supplément menu (€, vide = boutique)"
-                        inputMode="decimal"
-                        value={cp.menu_supplement}
-                        error={errors[`channel_prices.${channel}.menu_supplement`]}
-                        onChange={(e) => update({ menu_supplement: e.target.value })}
-                        className="tabular"
-                      />
-                    )}
-                  </div>
-                )}
-              </div>
-            )
-          })}
-        </Section>
 
         {product && (
           <Section title="Historique des prix">

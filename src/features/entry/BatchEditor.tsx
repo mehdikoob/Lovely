@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Alert, Amount, Button, Segmented, Stepper } from '@/components/ui'
-import { resolveChannelPrice, sortByOrder } from '@/domain/catalog'
+import { sortByOrder } from '@/domain/catalog'
 import { formatEuros } from '@/domain/money'
 import { CHANNEL_LABELS, type Channel } from '@/domain/order'
 import type { DayOrderView } from '@/domain/sync'
@@ -12,7 +12,7 @@ type Props = {
   catalog: CatalogData
   ctx: PricingContext
   orders: DayOrderView[]
-  /** Canaux proposés (plateformes actives uniquement). */
+  /** Canaux proposés (vente directe ou autre). */
   channels: Channel[]
   readOnly: boolean
   onSave: (payload: Extract<ReturnType<typeof buildBatchPayload>, { ok: true }>['payload']) => Promise<void>
@@ -106,11 +106,7 @@ function BatchForm({ catalog, ctx, channel, channels, onChannelChange, existing,
           <ul className="divide-y divide-border rounded-card border border-border bg-card">
             {products.map((product) => {
               const q = quantities[product.id] ?? { single: 0, menu: 0 }
-              const price = resolveChannelPrice(
-                product,
-                channel,
-                ctx.channelPrices.filter((cp) => cp.product_id === product.id),
-              )
+              const price = product
               return (
                 <li key={product.id} className="flex flex-wrap items-center justify-between gap-3 p-3">
                   <span className="min-w-0">

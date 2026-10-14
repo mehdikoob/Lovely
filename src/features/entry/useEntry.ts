@@ -52,7 +52,6 @@ export function usePricing(serviceDate: string) {
       regime: reference.data.settings.vat_regime,
       productsById: new Map(catalog.data.products.map((p) => [p.id, p])),
       categoriesById: new Map(catalog.data.categories.map((c) => [c.id, c])),
-      channelPrices: catalog.data.channelPrices,
       vatRatesById: new Map(reference.data.vatRates.filter((r) => r.active).map((r) => [r.id, r.rate_bp])),
     }
   }, [catalog.data, reference.data])

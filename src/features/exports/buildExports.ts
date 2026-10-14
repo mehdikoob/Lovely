@@ -4,7 +4,6 @@ import {
   dailySummaryExport,
   franchiseVariant,
   paymentsExport,
-  payoutsExport,
   purchasesExport,
   salesDetailExport,
   vatExport,
@@ -12,7 +11,7 @@ import {
 import type { PaymentKind } from '@/domain/reconciliation'
 import type { ExportData } from '@/services/exports.service'
 
-export type ExportKey = 'ventes' | 'synthese' | 'tva' | 'paiements' | 'ajustements' | 'versements' | 'achats'
+export type ExportKey = 'ventes' | 'synthese' | 'tva' | 'paiements' | 'ajustements' | 'achats'
 
 export const EXPORTS: ReadonlyArray<{ key: ExportKey; title: string; description: string }> = [
   { key: 'ventes', title: 'Ventes détaillées', description: 'Une ligne par article vendu, offert, annulé ou remisé, avec quantités et montants.' },
@@ -20,7 +19,6 @@ export const EXPORTS: ReadonlyArray<{ key: ExportKey; title: string; description
   { key: 'tva', title: 'TVA par taux', description: 'Base HT, TVA et TTC par journée et par taux, avec totaux de la période.' },
   { key: 'paiements', title: 'Paiements', description: 'Montants encaissés par journée et par moyen de paiement, ajustements inclus.' },
   { key: 'ajustements', title: 'Ajustements', description: 'Corrections des journées validées : montant, motif, auteur et date.' },
-  { key: 'versements', title: 'Versements plateformes', description: 'Versements attendus et reçus d\'Uber Eats et Deliveroo, avec écarts.' },
   { key: 'achats', title: 'Achats de marchandises', description: 'Une ligne par achat : produit, fournisseur, prix TTC du lot, quantité et prix unitaire.' },
 ]
 
@@ -86,19 +84,6 @@ function buildFullExport(key: ExportKey, data: ExportData): CsvTable {
           payment_method_name: methodName(a.payment_method_id),
           reason: a.reason,
           author_name: a.author_id ? (data.profileNames.get(a.author_id) ?? null) : null,
-        })),
-      )
-    case 'versements':
-      return payoutsExport(
-        data.payouts.map((p) => ({
-          platform_name: p.platforms?.name ?? '',
-          period_start: p.period_start,
-          period_end: p.period_end,
-          expected_cents: p.expected_cents,
-          received_cents: p.received_cents,
-          received_on: p.received_on,
-          status: p.status,
-          note: p.note,
         })),
       )
     case 'achats':

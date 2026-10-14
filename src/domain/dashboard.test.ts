@@ -146,11 +146,11 @@ describe('séries et répartitions', () => {
     ])
     expect(
       channelBreakdown(
-        [{ service_date: '2026-10-13', channel: 'uber_eats', entry_mode: 'order', order_count: 1, revenue_ttc_cents: 500 }],
+        [{ service_date: '2026-10-13', channel: 'other', entry_mode: 'order', order_count: 1, revenue_ttc_cents: 500 }],
         '2026-10-13',
         '2026-10-13',
       ),
-    ).toEqual([{ label: 'Uber Eats', cents: 500, share: 1 }])
+    ).toEqual([{ label: 'Autre', cents: 500, share: 1 }])
   })
 })
 

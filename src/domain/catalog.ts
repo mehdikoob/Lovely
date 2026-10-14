@@ -1,8 +1,7 @@
 /**
- * Règles du catalogue : ordre d'affichage, prix effectif par canal, statut des offres.
+ * Règles du catalogue : ordre d'affichage, statut des offres.
  * Module pur, partagé par la gestion du catalogue et la saisie du jour.
  */
-import type { Cents } from './money'
 
 // Ordre d'affichage ---------------------------------------------------------------
 
@@ -41,42 +40,6 @@ export function moveItem(
     .map((item, i) => ({ id: item.id, sort_order: i + 1, previous: item.sort_order }))
     .filter((i) => i.sort_order !== i.previous)
     .map(({ id: itemId, sort_order }) => ({ id: itemId, sort_order }))
-}
-
-// Prix par canal --------------------------------------------------------------------
-
-export type SalesChannel = 'direct' | 'uber_eats' | 'deliveroo' | 'other'
-
-export type PricedProduct = {
-  price_cents: Cents
-  menu_supplement_cents: Cents | null
-}
-
-export type ChannelPrice = {
-  channel: SalesChannel
-  price_cents: Cents
-  menu_supplement_cents: Cents | null
-}
-
-/**
- * Prix applicable sur un canal : le prix spécifique du canal s'il existe,
- * sinon le prix boutique. Le supplément menu du canal, s'il est vide,
- * reprend celui de la boutique.
- */
-export function resolveChannelPrice(
-  product: PricedProduct,
-  channel: SalesChannel,
-  channelPrices: readonly ChannelPrice[],
-): PricedProduct {
-  const specific = channel === 'direct' ? undefined : channelPrices.find((p) => p.channel === channel)
-  if (!specific) return { price_cents: product.price_cents, menu_supplement_cents: product.menu_supplement_cents }
-  return {
-    price_cents: specific.price_cents,
-    menu_supplement_cents:
-      product.menu_supplement_cents === null
-        ? null
-        : (specific.menu_supplement_cents ?? product.menu_supplement_cents),
-  }
 }
 
 // Offres temporaires --------------------------------------------------------------

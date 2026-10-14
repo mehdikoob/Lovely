@@ -3,7 +3,6 @@
  * Les montants sont calculés par src/domain ; ce module ne fait qu'assembler les lignes
  * à partir du catalogue (instantané du nom, du prix et du taux au moment de la saisie).
  */
-import { resolveChannelPrice } from '@/domain/catalog'
 import {
   computeLines,
   discountFromPercent,
@@ -15,18 +14,16 @@ import {
   type OrderPayload,
   type OrderStatus,
   type PaymentChoice,
-  type PlatformRef,
   type ServiceMode,
 } from '@/domain/order'
 import type { DayOrder } from '@/domain/sync'
 import { resolveVatRate, type VatRegime } from '@/domain/vat'
-import type { Category, Offer, Product, ProductChannelPrice, ProductVariant } from '@/services/catalog.service'
+import type { Category, Offer, Product, ProductVariant } from '@/services/catalog.service'
 
 export type PricingContext = {
   regime: VatRegime
   productsById: ReadonlyMap<string, Product>
   categoriesById: ReadonlyMap<string, Category>
-  channelPrices: readonly ProductChannelPrice[]
   vatRatesById: ReadonlyMap<string, number>
 }
 
@@ -58,12 +55,11 @@ export function emptyEditor(newId: () => string, defaultPaymentMethodId: string 
 
 type Pricing = { unit_price_cents: number; menu_supplement_cents: number; vat_rate_bp: number | null }
 
-function priceProduct(ctx: PricingContext, product: Product, channel: Channel, mode: ServiceMode): Pricing {
-  const prices = ctx.channelPrices.filter((cp) => cp.product_id === product.id)
-  const resolved = resolveChannelPrice(product, channel, prices)
+/** Prix boutique (identique sur tous les canaux) et taux de TVA selon le mode de vente. */
+function priceProduct(ctx: PricingContext, product: Product, mode: ServiceMode): Pricing {
   return {
-    unit_price_cents: resolved.price_cents,
-    menu_supplement_cents: resolved.menu_supplement_cents ?? 0,
+    unit_price_cents: product.price_cents,
+    menu_supplement_cents: product.menu_supplement_cents ?? 0,
     vat_rate_bp: resolveVatRate(
       ctx.regime,
       mode,
@@ -74,13 +70,13 @@ function priceProduct(ctx: PricingContext, product: Product, channel: Channel, m
   }
 }
 
-/** Recalcule prix et taux des lignes produits (changement de canal ou de mode de vente). */
-function repriceLines(lines: readonly DraftLine[], ctx: PricingContext, channel: Channel, mode: ServiceMode): DraftLine[] {
+/** Recalcule prix et taux des lignes produits (changement de mode de vente). */
+function repriceLines(lines: readonly DraftLine[], ctx: PricingContext, mode: ServiceMode): DraftLine[] {
   return lines.map((line) => {
     if (line.line_type === 'discount' || line.offer_id || !line.product_id) return line
     const product = ctx.productsById.get(line.product_id)
     if (!product) return line
-    const p = priceProduct(ctx, product, channel, mode)
+    const p = priceProduct(ctx, product, mode)
     return {
       ...line,
       unit_price_cents: p.unit_price_cents,
@@ -108,7 +104,7 @@ export function addProduct(state: EditorState, product: Product, ctx: PricingCon
   const existing = state.lines.find((l) => isSimpleLine(l, product.id, state.lines))
   if (existing) return setQuantity(state, existing.id, existing.quantity + 1)
 
-  const p = priceProduct(ctx, product, state.channel, state.service_mode)
+  const p = priceProduct(ctx, product, state.service_mode)
   const line: DraftLine = {
     id: newId(),
     parent_line_id: null,
@@ -157,7 +153,7 @@ export function addSupplement(
 ): EditorState {
   const parent = state.lines.find((l) => l.id === parentLineId && l.parent_line_id === null)
   if (!parent) return state
-  const p = priceProduct(ctx, supplement, state.channel, state.service_mode)
+  const p = priceProduct(ctx, supplement, state.service_mode)
   const line: DraftLine = {
     id: newId(),
     parent_line_id: parentLineId,
@@ -249,24 +245,19 @@ export function setLineType(state: EditorState, lineId: string, type: Extract<Li
   }
 }
 
-export function setChannel(state: EditorState, channel: Channel, ctx: PricingContext): EditorState {
-  return {
-    ...state,
-    channel,
-    service_mode: channel === 'direct' ? state.service_mode : 'delivery',
-    lines: repriceLines(state.lines, ctx, channel, channel === 'direct' ? state.service_mode : 'delivery'),
-  }
+export function setChannel(state: EditorState, channel: Channel): EditorState {
+  return { ...state, channel }
 }
 
 export function setServiceMode(state: EditorState, mode: ServiceMode, ctx: PricingContext): EditorState {
-  return { ...state, service_mode: mode, lines: repriceLines(state.lines, ctx, state.channel, mode) }
+  return { ...state, service_mode: mode, lines: repriceLines(state.lines, ctx, mode) }
 }
 
 // Enregistrement --------------------------------------------------------------------------
 
 export type BuildResult = { ok: true; payload: OrderPayload } | { ok: false; error: string }
 
-export function buildPayload(state: EditorState, platforms: readonly PlatformRef[], newId: () => string): BuildResult {
+export function buildPayload(state: EditorState, newId: () => string): BuildResult {
   if (state.lines.length === 0) return { ok: false, error: 'La commande est vide.' }
   const missingVat = state.lines.find((l) => l.vat_rate_bp < 0)
   if (missingVat) {
@@ -277,7 +268,7 @@ export function buildPayload(state: EditorState, platforms: readonly PlatformRef
   const { total_cents } = summarizeOrder(state.lines, state.status)
   if (total_cents < 0) return { ok: false, error: 'Le total ne peut pas être négatif.' }
 
-  const payments = resolvePayments(total_cents, state.status, state.channel, state.payment, platforms, newId)
+  const payments = resolvePayments(total_cents, state.status, state.payment, newId)
   if (!payments.ok) return payments
 
   return {
@@ -324,13 +315,13 @@ export function buildBatchPayload(
   ctx: PricingContext,
   newId: () => string,
 ): BuildResult {
-  const mode: ServiceMode = channel === 'direct' ? 'takeaway' : 'delivery'
+  const mode: ServiceMode = 'takeaway'
   const lines: DraftLine[] = []
 
   for (const [productId, q] of Object.entries(quantities)) {
     const product = ctx.productsById.get(productId)
     if (!product) continue
-    const p = priceProduct(ctx, product, channel, mode)
+    const p = priceProduct(ctx, product, mode)
     for (const [isMenu, quantity] of [
       [false, q.single],
       [true, q.menu],

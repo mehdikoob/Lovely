@@ -61,7 +61,6 @@ export function ExportsPage() {
         tva: data.data.vat.length,
         paiements: data.data.payments.length,
         ajustements: data.data.adjustments.length,
-        versements: data.data.payouts.length,
         achats: data.data.purchases.length,
       }
     : null

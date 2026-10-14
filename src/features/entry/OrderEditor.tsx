@@ -5,7 +5,6 @@ import { formatAmountInput, formatEuros, parseEuros } from '@/domain/money'
 import {
   CHANNEL_LABELS,
   SERVICE_MODE_LABELS,
-  channelPaymentMethod,
   computeLineTotals,
   summarizeOrder,
   type Channel,
@@ -68,16 +67,8 @@ export function OrderEditor({ state, onChange, ctx, catalog, reference, readOnly
           size="sm"
           disabled={readOnly}
           value={state.channel}
-          options={(Object.keys(CHANNEL_LABELS) as Channel[])
-            .filter(
-              (c) =>
-                c === 'direct' ||
-                c === 'other' ||
-                c === state.channel ||
-                reference.platforms.some((p) => p.channel === c && p.active),
-            )
-            .map((c) => ({ value: c, label: CHANNEL_LABELS[c] }))}
-          onChange={(c) => onChange((prev) => setChannel(prev, c, ctx))}
+          options={(['direct', 'other'] as const).map((c) => ({ value: c, label: CHANNEL_LABELS[c] }))}
+          onChange={(c) => onChange((prev) => setChannel(prev, c))}
         />
         <Segmented<ServiceMode>
           label="Mode"
@@ -396,16 +387,10 @@ type PaymentProps = {
 }
 
 function PaymentSection({ state, onChange, reference, total, readOnly }: PaymentProps) {
-  const methods = reference.paymentMethods.filter((m) => m.active && m.kind !== 'platform')
-  const forced = channelPaymentMethod(state.channel, reference.platforms)
+  const methods = reference.paymentMethods.filter((m) => m.active)
   const [splitInputs, setSplitInputs] = useState<Record<string, string>>({})
 
   if (state.status === 'cancelled' || total === 0) return null
-
-  if (forced) {
-    const name = reference.paymentMethods.find((m) => m.id === forced)?.name ?? CHANNEL_LABELS[state.channel]
-    return <p className="text-sm text-muted">Paiement : {name} (plateforme).</p>
-  }
 
   if (state.payment.kind === 'single') {
     const selected = state.payment.payment_method_id

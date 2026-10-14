@@ -31,10 +31,3 @@ export async function setDefaultPaymentMethod(id: string): Promise<void> {
   unwrap(await supabase.from('payment_methods').update({ is_default: false }).eq('is_default', true))
   unwrap(await supabase.from('payment_methods').update({ is_default: true }).eq('id', id))
 }
-
-export async function updatePlatform(
-  id: string,
-  values: { commission_bp: number; payout_delay_days: number; active: boolean },
-): Promise<void> {
-  unwrap(await supabase.from('platforms').update(values).eq('id', id))
-}

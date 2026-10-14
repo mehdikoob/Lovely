@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { Alert, Amount, Badge, BrushStroke, Button, Card, Switch, cn } from '@/components/ui'
 import { moveItem, sortByOrder } from '@/domain/catalog'
 import { formatEuros } from '@/domain/money'
-import { CHANNEL_LABELS, PRODUCT_KIND_LABELS, type PlatformChannel } from '@/domain/schemas/catalog'
+import { PRODUCT_KIND_LABELS } from '@/domain/schemas/catalog'
 import { errorMessage } from '@/lib/errors'
 import { matchesSearch } from '@/lib/text'
 import { updateSortOrders, type CatalogData, type Category, type Product } from '@/services/catalog.service'
@@ -140,7 +140,7 @@ function ProductsPanel() {
             <p className="text-sm text-muted">Aucun produit.</p>
           ) : (
             <ul className="divide-y divide-border">
-              {products.map(({ product, subtitle, platforms }) => (
+              {products.map(({ product, subtitle }) => (
                 <li key={product.id} className="flex items-center gap-3 py-1">
                   <button
                     type="button"
@@ -162,9 +162,6 @@ function ProductsPanel() {
                             </span>
                           </Badge>
                         )}
-                        {platforms.map((p) => (
-                          <Badge key={p}>{CHANNEL_LABELS[p]}</Badge>
-                        ))}
                         {!product.active && <Badge tone="danger">Désactivé</Badge>}
                       </span>
                     </span>
@@ -222,7 +219,7 @@ function MoveButtons({ onMove, disabled }: { onMove: (direction: -1 | 1) => void
 
 // Construction de l'affichage ------------------------------------------------------------
 
-type ProductRow = { product: Product; subtitle: string | null; platforms: PlatformChannel[] }
+type ProductRow = { product: Product; subtitle: string | null }
 type Section = { category: Category; products: ProductRow[]; supplementNames: string[] }
 
 function buildSections(data: CatalogData, search: string, showInactive: boolean): Section[] {
@@ -238,10 +235,6 @@ function buildSections(data: CatalogData, search: string, showInactive: boolean)
         .map((product) => ({
           product,
           subtitle: productSubtitle(product, data),
-          platforms: data.channelPrices
-            .filter((cp) => cp.product_id === product.id)
-            .map((cp) => cp.channel)
-            .filter((c): c is PlatformChannel => c === 'uber_eats' || c === 'deliveroo'),
         }))
       const supplementNames = data.categorySupplements
         .filter((cs) => cs.category_id === category.id)

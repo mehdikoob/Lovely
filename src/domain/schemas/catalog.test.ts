@@ -6,8 +6,6 @@ const CAT = '7b0e4c1e-2f6a-4b8e-9a51-0c7d1f2e3a4b'
 const V1 = '1b0e4c1e-2f6a-4b8e-9a51-0c7d1f2e3a4b'
 const V2 = '2b0e4c1e-2f6a-4b8e-9a51-0c7d1f2e3a4b'
 
-const off = { enabled: false, price: '', menu_supplement: '' }
-
 function product(overrides: Partial<ProductForm> = {}): ProductForm {
   return {
     name: 'Crispy',
@@ -21,7 +19,6 @@ function product(overrides: Partial<ProductForm> = {}): ProductForm {
     variants: [],
     formula_description: '',
     formula_items: [],
-    channel_prices: { uber_eats: off, deliveroo: off },
     ...overrides,
   }
 }
@@ -32,7 +29,6 @@ describe('productSchema', () => {
     expect(r.price).toBe(650)
     expect(r.menu_supplement_cents).toBe(300)
     expect(r.menu_label).toBe('Frites + boisson')
-    expect(r.channel_prices).toEqual({ uber_eats: null, deliveroo: null })
   })
 
   it("ignore le supplément menu si l'option est désactivée", () => {
@@ -84,24 +80,6 @@ describe('productSchema', () => {
       product({ kind: 'formula', formula_items: [{ id: V1, label: 'crispy', quantity: '0', item_type: 'bouchee' }] }),
     )
     expect(bad.success).toBe(false)
-  })
-
-  it('gère un prix spécifique par canal', () => {
-    const r = productSchema.parse(
-      product({
-        channel_prices: {
-          uber_eats: { enabled: true, price: '7,90', menu_supplement: '' },
-          deliveroo: off,
-        },
-      }),
-    )
-    expect(r.channel_prices.uber_eats).toEqual({ price_cents: 790, menu_supplement_cents: null })
-
-    const bad = productSchema.safeParse(
-      product({ channel_prices: { uber_eats: { enabled: true, price: 'x', menu_supplement: '' }, deliveroo: off } }),
-    )
-    expect(bad.success).toBe(false)
-    if (!bad.success) expect(pathErrors(bad.error)['channel_prices.uber_eats.price']).toMatch(/invalide/)
   })
 })
 

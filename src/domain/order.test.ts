@@ -104,23 +104,17 @@ describe('discountFromPercent', () => {
 })
 
 describe('resolvePayments', () => {
-  const platforms = [{ channel: 'uber_eats' as const, payment_method_id: 'pm-uber' }]
   const single = (pm: string | null) => ({ kind: 'single' as const, payment_method_id: pm })
 
   it('aucun paiement pour une commande annulée ou à 0 €', () => {
-    expect(resolvePayments(950, 'cancelled', 'direct', single('pm-cash'), platforms, id)).toEqual({ ok: true, payments: [] })
-    expect(resolvePayments(0, 'served', 'direct', single(null), platforms, id)).toEqual({ ok: true, payments: [] })
-  })
-
-  it('impose le moyen de paiement de la plateforme', () => {
-    const r = resolvePayments(950, 'served', 'uber_eats', single('pm-cash'), platforms, id)
-    expect(r.ok && r.payments).toMatchObject([{ payment_method_id: 'pm-uber', amount_cents: 950 }])
+    expect(resolvePayments(950, 'cancelled', single('pm-cash'), id)).toEqual({ ok: true, payments: [] })
+    expect(resolvePayments(0, 'served', single(null), id)).toEqual({ ok: true, payments: [] })
   })
 
   it('paiement simple : tout le total sur le moyen choisi', () => {
-    const r = resolvePayments(950, 'served', 'direct', single('pm-cb'), platforms, id)
+    const r = resolvePayments(950, 'served', single('pm-cb'), id)
     expect(r.ok && r.payments).toMatchObject([{ payment_method_id: 'pm-cb', amount_cents: 950 }])
-    expect(resolvePayments(950, 'served', 'direct', single(null), platforms, id).ok).toBe(false)
+    expect(resolvePayments(950, 'served', single(null), id).ok).toBe(false)
   })
 
   it('paiement réparti : la somme doit égaler le total', () => {
@@ -131,12 +125,12 @@ describe('resolvePayments', () => {
         { id: 'b', payment_method_id: 'pm-ticket', amount_cents: b },
       ],
     })
-    expect(resolvePayments(950, 'served', 'direct', split(450, 500), platforms, id).ok).toBe(true)
-    const missing = resolvePayments(950, 'served', 'direct', split(400, 500), platforms, id)
+    expect(resolvePayments(950, 'served', split(450, 500), id).ok).toBe(true)
+    const missing = resolvePayments(950, 'served', split(400, 500), id)
     expect(missing).toEqual({ ok: false, error: 'Il manque 0,50 € dans la répartition.' })
-    const extra = resolvePayments(950, 'served', 'direct', split(500, 500), platforms, id)
+    const extra = resolvePayments(950, 'served', split(500, 500), id)
     expect(extra.ok).toBe(false)
-    const zeros = resolvePayments(950, 'served', 'direct', split(950, 0), platforms, id)
+    const zeros = resolvePayments(950, 'served', split(950, 0), id)
     expect(zeros.ok && zeros.payments).toHaveLength(1)
   })
 })
