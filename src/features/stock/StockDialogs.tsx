@@ -161,3 +161,76 @@ export function RuleDialog({ item, catalog, onClose }: { item: StockItem; catalo
     </Dialog>
   )
 }
+
+/** Inventaire de tous les articles suivis en une fois : on saisit ce qui a été compté (vide = non compté). */
+export function InventoryDialog({ items, onClose }: { items: readonly StockItem[]; onClose: () => void }) {
+  const [date, setDate] = useState(todayIso())
+  const [counts, setCounts] = useState<Record<string, string>>({})
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  const add = useAddStockMovement()
+  const [saving, setSaving] = useState(false)
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault()
+    const nextErrors: Record<string, string> = {}
+    const entries: Array<{ item: StockItem; quantity: number }> = []
+    for (const item of items) {
+      const raw = (counts[item.id] ?? '').trim()
+      if (raw === '') continue
+      const parsed = inventorySchema.safeParse({ movement_date: date, quantity: raw })
+      if (!parsed.success) nextErrors[item.id] = pathErrors(parsed.error).quantity ?? pathErrors(parsed.error).movement_date ?? 'Invalide'
+      else entries.push({ item, quantity: parsed.data.quantity })
+    }
+    if (entries.length === 0 && Object.keys(nextErrors).length === 0) nextErrors.form = 'Saisis au moins une quantité comptée.'
+    setErrors(nextErrors)
+    if (Object.keys(nextErrors).length > 0) return
+    setSaving(true)
+    try {
+      for (const { item, quantity } of entries) {
+        await add.mutateAsync({ stock_item_id: item.id, kind: 'inventory', movement_date: date, quantity, reason: null })
+      }
+      onClose()
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Dialog
+      open
+      title="Inventaire"
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="secondary" className="flex-1" onClick={onClose}>
+            Annuler
+          </Button>
+          <Button type="submit" form="inventory-form" className="flex-1" disabled={saving}>
+            Enregistrer
+          </Button>
+        </>
+      }
+    >
+      <form id="inventory-form" className="space-y-4" onSubmit={(e) => void onSubmit(e)} noValidate>
+        {add.isError && <Alert tone="danger">{errorMessage(add.error)}</Alert>}
+        {errors.form && <Alert tone="danger">{errors.form}</Alert>}
+        <p className="text-sm text-muted">Compte avant le service. Laisse vide un article non compté.</p>
+        <Field label="Date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+        <div className="grid gap-3 sm:grid-cols-2">
+          {items.map((item) => (
+            <Field
+              key={item.id}
+              label={`${item.name} (comptés)`}
+              inputMode="numeric"
+              placeholder="0"
+              value={counts[item.id] ?? ''}
+              error={errors[item.id]}
+              onChange={(e) => setCounts((c) => ({ ...c, [item.id]: e.target.value }))}
+              className="tabular"
+            />
+          ))}
+        </div>
+      </form>
+    </Dialog>
+  )
+}

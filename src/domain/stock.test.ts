@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   consumptionByRule,
+  inventoryGap,
   salesNeededFrom,
   stockLevel,
   totalConsumption,
@@ -169,5 +170,58 @@ describe('niveau de stock', () => {
     const movements = [mv({ movement_date: '2026-10-10' }), mv({ stock_item_id: BOTTLES, movement_date: '2026-10-03' })]
     expect(salesNeededFrom(movements, [CANS, BOTTLES])).toBe('2026-10-03')
     expect(salesNeededFrom([], [CANS])).toBeNull()
+  })
+})
+
+describe('écart d’inventaire', () => {
+  const inv = (date: string, quantity: number, item = CANS, time = '08:00:00'): StockMovement => ({
+    id: crypto.randomUUID(),
+    stock_item_id: item,
+    movement_date: date,
+    kind: 'inventory',
+    quantity,
+    reason: null,
+    created_at: `${date}T${time}Z`,
+  })
+
+  // Canettes : 30 comptées le 10/10, +24 achetées, 25 vendues jusqu'au 13/10 → 29 théoriques ; 27 comptées le 14/10.
+  const data = {
+    itemId: CANS,
+    movements: [inv('2026-10-10', 30), inv('2026-10-14', 27)],
+    purchases: [{ stock_item_id: CANS, purchase_date: '2026-10-11', quantity: 24, cancelled_at: null }],
+    sales: [
+      sale(PROD.crispy, CAT.burgers, 20, true, { service_date: '2026-10-10' }),
+      sale(PROD.canette, CAT.boissons, 5, false, { service_date: '2026-10-13' }),
+      sale(PROD.canette, CAT.boissons, 4, false, { service_date: '2026-10-14' }), // après le dernier inventaire
+    ],
+    rules: RULES,
+  }
+
+  it('Théorique 29, Réel 27, Écart -2 (manque)', () => {
+    const g = inventoryGap(data)
+    expect(g).toMatchObject({ theoretical: 29, real: 27, gap: -2, flows: { purchased: 24, consumed: 25, adjusted: 0 } })
+  })
+
+  it('les ventes du jour du dernier inventaire n’entrent pas dans l’écart, mais dans le stock estimé', () => {
+    expect(inventoryGap(data).estimatedNow.current).toBe(27 - 4)
+  })
+
+  it('écart positif (surplus) et nul', () => {
+    expect(inventoryGap({ ...data, movements: [inv('2026-10-10', 30), inv('2026-10-14', 32)] }).gap).toBe(3)
+    expect(inventoryGap({ ...data, movements: [inv('2026-10-10', 30), inv('2026-10-14', 29)] }).gap).toBe(0)
+  })
+
+  it('un ajustement entre deux inventaires entre dans le théorique', () => {
+    const adj: StockMovement = { ...inv('2026-10-12', -2), kind: 'adjustment', reason: 'Casse' }
+    expect(inventoryGap({ ...data, movements: [...data.movements, adj] })).toMatchObject({ theoretical: 27, gap: 0 })
+  })
+
+  it('premier inventaire : réel connu, pas encore d’écart ; sans inventaire : rien', () => {
+    expect(inventoryGap({ ...data, movements: [inv('2026-10-14', 27)] })).toMatchObject({ real: 27, theoretical: null, gap: null })
+    expect(inventoryGap({ ...data, movements: [] })).toMatchObject({ latest: null, real: null, gap: null })
+  })
+
+  it('les ventes utiles remontent à l’avant-dernier inventaire', () => {
+    expect(salesNeededFrom([inv('2026-10-10', 30), inv('2026-10-14', 27)], [CANS])).toBe('2026-10-10')
   })
 })

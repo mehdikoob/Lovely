@@ -2,9 +2,9 @@
  * Suivi de stock volontairement simple : seuls quelques articles (pains burger, canettes,
  * bouteilles, emballages) sont suivis.
  *
- * Stock = dernier inventaire + achats − sorties automatiques ± ajustements, en comptant tout
- * ce qui est daté du jour de l'inventaire ou après (inventaire = compté avant le service
- * et avant de ranger les achats du jour).
+ * Stock théorique = inventaire précédent + achats − sorties automatiques ± ajustements, en comptant
+ * tout ce qui est daté du jour de l'inventaire ou après (inventaire = compté avant le service
+ * et avant de ranger les achats du jour). Écart = stock réel (dernier inventaire) − théorique.
  *
  * Sorties automatiques : chaque produit vendu retire `units` × quantité selon les règles de
  * correspondance (catégorie ou produit ; en menu, seul ou toujours). Pour un même article de
@@ -110,35 +110,92 @@ export type StockLevel = {
   current: number | null
 }
 
-export function stockLevel(input: {
+type StockData = {
   itemId: string
   movements: readonly StockMovement[]
   purchases: readonly StockPurchase[]
   sales: readonly StockSale[]
   rules: readonly StockRule[]
-}): StockLevel {
-  const { itemId } = input
-  const inventory = latestInventory(input.movements, itemId)
-  if (!inventory) return { inventory: null, purchased: 0, consumed: 0, adjusted: 0, current: null }
-  const from = inventory.movement_date
-  const purchased = input.purchases
-    .filter((p) => p.stock_item_id === itemId && p.cancelled_at === null && p.purchase_date >= from)
+}
+
+/** Inventaires d'un article, du plus récent au plus ancien. */
+function inventories(movements: readonly StockMovement[], itemId: string): StockMovement[] {
+  return movements
+    .filter((m) => m.stock_item_id === itemId && m.kind === 'inventory')
+    .sort((a, b) => b.movement_date.localeCompare(a.movement_date) || b.created_at.localeCompare(a.created_at))
+}
+
+/** Un mouvement daté se place-t-il après un inventaire ? (même jour : selon l'heure de saisie). */
+const afterInventory = (m: Pick<StockMovement, 'movement_date' | 'created_at'>, inv: StockMovement) =>
+  m.movement_date > inv.movement_date || (m.movement_date === inv.movement_date && m.created_at > inv.created_at)
+
+export type StockFlows = { purchased: number; consumed: number; adjusted: number }
+
+/**
+ * Entrées et sorties entre un inventaire et le suivant (ou jusqu'à aujourd'hui si `end` est null).
+ * Un inventaire est compté avant le service : les achats et ventes de son jour sont après lui.
+ */
+function flowsBetween(data: StockData, start: StockMovement, end: StockMovement | null): StockFlows {
+  const { itemId } = data
+  const inWindow = (date: string) => date >= start.movement_date && (end === null || date < end.movement_date)
+  const purchased = data.purchases
+    .filter((p) => p.stock_item_id === itemId && p.cancelled_at === null && inWindow(p.purchase_date))
     .reduce((s, p) => s + p.quantity, 0)
-  const consumed = totalConsumption(input.sales.filter((s) => s.service_date >= from), input.rules, itemId)
-  // Ajustements postérieurs à l'inventaire (même jour : seulement ceux saisis après lui).
-  const adjusted = input.movements
+  const consumed = totalConsumption(data.sales.filter((sale) => inWindow(sale.service_date)), data.rules, itemId)
+  const adjusted = data.movements
     .filter(
       (m) =>
         m.stock_item_id === itemId &&
         m.kind === 'adjustment' &&
-        (m.movement_date > from || (m.movement_date === from && m.created_at > inventory.created_at)),
+        afterInventory(m, start) &&
+        (end === null || !afterInventory(m, end)),
     )
     .reduce((s, m) => s + m.quantity, 0)
-  return { inventory, purchased, consumed, adjusted, current: inventory.quantity + purchased - consumed + adjusted }
+  return { purchased, consumed, adjusted }
 }
 
-/** Date la plus ancienne dont les ventes sont utiles (dernier inventaire le plus ancien). */
+export function stockLevel(input: StockData): StockLevel {
+  const inventory = latestInventory(input.movements, input.itemId)
+  if (!inventory) return { inventory: null, purchased: 0, consumed: 0, adjusted: 0, current: null }
+  const f = flowsBetween(input, inventory, null)
+  return { inventory, ...f, current: inventory.quantity + f.purchased - f.consumed + f.adjusted }
+}
+
+export type InventoryGap = {
+  /** Dernier inventaire : le stock réel. null s'il n'y en a encore aucun. */
+  latest: StockMovement | null
+  /** Inventaire précédent : point de départ du stock théorique. null au premier inventaire. */
+  previous: StockMovement | null
+  /** Entrées et sorties entre les deux inventaires (null au premier inventaire). */
+  flows: StockFlows | null
+  /** Stock théorique au jour du dernier inventaire = précédent + entrées − sorties ± ajustements. */
+  theoretical: number | null
+  real: number | null
+  /** Écart = réel − théorique (négatif : manque ; positif : surplus). */
+  gap: number | null
+  /** Stock estimé aujourd'hui, depuis le dernier inventaire (pour le détail). */
+  estimatedNow: StockLevel
+}
+
+/** Écart du dernier inventaire : combien le système pensait qu'il restait, combien il y en avait vraiment. */
+export function inventoryGap(input: StockData): InventoryGap {
+  const [latest = null, previous = null] = inventories(input.movements, input.itemId)
+  const estimatedNow = stockLevel(input)
+  if (!latest || !previous) {
+    return { latest, previous, flows: null, theoretical: null, real: latest?.quantity ?? null, gap: null, estimatedNow }
+  }
+  const flows = flowsBetween(input, previous, latest)
+  const theoretical = previous.quantity + flows.purchased - flows.consumed + flows.adjusted
+  return { latest, previous, flows, theoretical, real: latest.quantity, gap: latest.quantity - theoretical, estimatedNow }
+}
+
+/** Date la plus ancienne dont les ventes sont utiles : avant-dernier inventaire (écart), sinon dernier. */
 export function salesNeededFrom(movements: readonly StockMovement[], itemIds: readonly string[]): string | null {
-  const dates = itemIds.map((id) => latestInventory(movements, id)?.movement_date).filter((d): d is string => !!d)
+  const dates = itemIds
+    .map((id) => {
+      const [latest, previous] = inventories(movements, id)
+      return (previous ?? latest)?.movement_date
+    })
+    .filter((d): d is string => !!d)
   return dates.length === 0 ? null : dates.sort()[0]!
 }
