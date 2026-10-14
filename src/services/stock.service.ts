@@ -25,10 +25,8 @@ export async function fetchStockData(): Promise<StockData> {
   ])
   const itemRows = unwrap(items).filter((i) => i.active)
   const movementRows = unwrap(movements)
-  const from = salesNeededFrom(movementRows, itemRows.map((i) => i.id))
-  if (from === null) {
-    return { items: itemRows, rules: unwrap(rules), movements: movementRows, purchases: [], sales: [] }
-  }
+  // null = depuis le début : un article sans inventaire précédent part d'un stock 0.
+  const from = salesNeededFrom(movementRows, itemRows.map((i) => i.id)) ?? '0001-01-01'
 
   const [purchases, sales] = await Promise.all([
     fetchAll((a, b) =>

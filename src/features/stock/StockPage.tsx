@@ -76,7 +76,7 @@ export function StockPage() {
                         <span className="underline underline-offset-2">{open ? 'masquer' : 'voir détail'}</span>
                       </span>
                     </td>
-                    <td className="px-2 py-3 text-right text-lg">{gap.theoretical ?? '—'}</td>
+                    <td className="px-2 py-3 text-right text-lg">{gap.theoretical}</td>
                     <td className="px-2 py-3 text-right text-lg">{gap.real ?? '—'}</td>
                     <td className="px-4 py-3 text-right">
                       <GapValue gap={gap} />
@@ -107,11 +107,7 @@ export function StockPage() {
 }
 
 function GapValue({ gap }: { gap: InventoryGap }) {
-  if (gap.gap === null) {
-    return (
-      <span className="text-sm text-muted">{gap.latest ? '— (1er inventaire)' : 'inventaire à faire'}</span>
-    )
-  }
+  if (gap.gap === null) return <span className="text-sm text-muted">inventaire à faire</span>
   return (
     <span
       className={cn(
@@ -144,40 +140,47 @@ function Detail({
 
   return (
     <div className="space-y-4 text-sm">
-      {gap.previous && gap.flows && gap.latest ? (
-        <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span>
-            Stock précédent ({formatDate(gap.previous.movement_date)}) <strong>{gap.previous.quantity}</strong>
-          </span>
-          <span className="text-muted">→</span>
-          <span>
-            Entrées <strong>+{gap.flows.purchased}</strong>
-          </span>
-          <span className="text-muted">→</span>
-          <span>
-            Sorties <strong>−{gap.flows.consumed}</strong>
-          </span>
-          {gap.flows.adjusted !== 0 && (
+      <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span>
+          {gap.previous ? (
             <>
-              <span className="text-muted">→</span>
-              <span>
-                Ajustements <strong>{signed(gap.flows.adjusted)}</strong>
-              </span>
+              Stock précédent ({formatDate(gap.previous.movement_date)}) <strong>{gap.previous.quantity}</strong>
+            </>
+          ) : (
+            <>
+              Stock de départ <strong>0</strong>
             </>
           )}
-          <span className="text-muted">→</span>
-          <span>
-            Théorique <strong>{gap.theoretical}</strong>
-          </span>
-        </p>
-      ) : (
+        </span>
+        <span className="text-muted">→</span>
+        <span>
+          Entrées <strong>+{gap.flows.purchased}</strong>
+        </span>
+        <span className="text-muted">→</span>
+        <span>
+          Sorties <strong>−{gap.flows.consumed}</strong>
+        </span>
+        {gap.flows.adjusted !== 0 && (
+          <>
+            <span className="text-muted">→</span>
+            <span>
+              Ajustements <strong>{signed(gap.flows.adjusted)}</strong>
+            </span>
+          </>
+        )}
+        <span className="text-muted">→</span>
+        <span>
+          Théorique <strong>{gap.theoretical}</strong>
+          {gap.latest ? ` au ${formatDate(gap.latest.movement_date)}` : " aujourd'hui"}
+        </span>
+      </p>
+      {!gap.previous && (
         <p className="text-muted">
-          {gap.latest
-            ? 'Premier inventaire : l’écart apparaîtra au prochain.'
-            : 'Aucun inventaire : saisis le stock compté pour démarrer le suivi.'}
+          Aucun inventaire précédent : le calcul part de 0. Si tu avais déjà du stock avant de lier tes achats, l'écart du
+          premier inventaire le fera apparaître ; les suivants seront précis.
         </p>
       )}
-      {gap.estimatedNow.current !== null && gap.latest && (
+      {gap.latest && (
         <p className="text-muted">
           Depuis l'inventaire du {formatDate(gap.latest.movement_date)} : stock estimé aujourd'hui{' '}
           <strong className="text-text">{unitsLabel(gap.estimatedNow.current, unit)}</strong>.
@@ -185,7 +188,7 @@ function Detail({
       )}
 
       <div className="flex flex-wrap gap-2">
-        <Button variant="secondary" size="md" disabled={!gap.latest} onClick={() => onOpen('adjustment')}>
+        <Button variant="secondary" size="md" onClick={() => onOpen('adjustment')}>
           Ajustement ±
         </Button>
         <Button variant="secondary" size="md" onClick={() => onOpen('rule')}>

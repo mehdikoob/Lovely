@@ -162,13 +162,24 @@ describe('niveau de stock', () => {
     expect(level).toMatchObject({ purchased: 24, consumed: 9, adjusted: -2, current: 100 + 24 - 9 - 2 })
   })
 
-  it('sans inventaire de départ, pas de stock calculé', () => {
-    expect(stockLevel({ itemId: BOTTLES, movements: [], purchases: [], sales: [], rules: RULES }).current).toBeNull()
+  it('sans inventaire, le stock part de 0 : achats − sorties', () => {
+    const level = stockLevel({
+      itemId: BOTTLES,
+      movements: [],
+      purchases: [{ stock_item_id: BOTTLES, purchase_date: '2026-10-11', quantity: 12, cancelled_at: null }],
+      sales: [sale(PROD.family, CAT.family, 2, false, { service_date: '2026-10-12' })],
+      rules: RULES,
+    })
+    expect(level).toMatchObject({ inventory: null, purchased: 12, consumed: 2, current: 10 })
   })
 
-  it('ventes nécessaires depuis le plus ancien des derniers inventaires', () => {
-    const movements = [mv({ movement_date: '2026-10-10' }), mv({ stock_item_id: BOTTLES, movement_date: '2026-10-03' })]
+  it('ventes nécessaires depuis l’avant-dernier inventaire de chaque article ; sinon depuis le début', () => {
+    const movements = [
+      mv({ movement_date: '2026-10-10' }), mv({ movement_date: '2026-10-14', created_at: '2026-10-14T08:00:00Z' }),
+      mv({ stock_item_id: BOTTLES, movement_date: '2026-10-03' }), mv({ stock_item_id: BOTTLES, movement_date: '2026-10-12', created_at: '2026-10-12T08:00:00Z' }),
+    ]
     expect(salesNeededFrom(movements, [CANS, BOTTLES])).toBe('2026-10-03')
+    expect(salesNeededFrom(movements.slice(0, 3), [CANS, BOTTLES])).toBeNull()
     expect(salesNeededFrom([], [CANS])).toBeNull()
   })
 })
@@ -216,9 +227,24 @@ describe('écart d’inventaire', () => {
     expect(inventoryGap({ ...data, movements: [...data.movements, adj] })).toMatchObject({ theoretical: 27, gap: 0 })
   })
 
-  it('premier inventaire : réel connu, pas encore d’écart ; sans inventaire : rien', () => {
-    expect(inventoryGap({ ...data, movements: [inv('2026-10-14', 27)] })).toMatchObject({ real: 27, theoretical: null, gap: null })
-    expect(inventoryGap({ ...data, movements: [] })).toMatchObject({ latest: null, real: null, gap: null })
+  it('premier inventaire : écart calculé depuis un stock de départ à 0', () => {
+    // 0 + 24 achetées − 25 vendues avant le 14/10 = −1 théorique ; 27 comptées → +28 (stock déjà présent avant le suivi).
+    expect(inventoryGap({ ...data, movements: [inv('2026-10-14', 27)] })).toMatchObject({ previous: null, theoretical: -1, real: 27, gap: 28 })
+  })
+
+  it('exemple du gérant : 42 théoriques, 39 comptées → écart -3', () => {
+    const g = inventoryGap({
+      itemId: CANS,
+      movements: [inv('2026-10-15', 39)],
+      purchases: [{ stock_item_id: CANS, purchase_date: '2026-10-01', quantity: 60, cancelled_at: null }],
+      sales: [sale(PROD.canette, CAT.boissons, 18, false, { service_date: '2026-10-10' })],
+      rules: RULES,
+    })
+    expect(g).toMatchObject({ theoretical: 42, real: 39, gap: -3 })
+  })
+
+  it('sans inventaire : théorique calculé aujourd’hui, réel et écart à faire', () => {
+    expect(inventoryGap({ ...data, movements: [] })).toMatchObject({ latest: null, theoretical: 24 - 29, real: null, gap: null })
   })
 
   it('les ventes utiles remontent à l’avant-dernier inventaire', () => {
