@@ -3,11 +3,10 @@ import { Alert, Amount, Button, Segmented, Stepper, cn } from '@/components/ui'
 import { sortByOrder } from '@/domain/catalog'
 import { formatAmountInput, formatEuros, parseEuros } from '@/domain/money'
 import {
-  CHANNEL_LABELS,
+  ENTRY_SERVICE_MODES,
   SERVICE_MODE_LABELS,
   computeLineTotals,
   summarizeOrder,
-  type Channel,
   type DraftLine,
   type ServiceMode,
 } from '@/domain/order'
@@ -17,7 +16,6 @@ import {
   addDiscount,
   addSupplement,
   removeLine,
-  setChannel,
   setLineType,
   setQuantity,
   setServiceMode,
@@ -61,24 +59,18 @@ export function OrderEditor({ state, onChange, ctx, catalog, reference, readOnly
         )}
       </div>
 
-      <div className="space-y-2">
-        <Segmented<Channel>
-          label="Canal"
-          size="sm"
-          disabled={readOnly}
-          value={state.channel}
-          options={(['direct', 'other'] as const).map((c) => ({ value: c, label: CHANNEL_LABELS[c] }))}
-          onChange={(c) => onChange((prev) => setChannel(prev, c))}
-        />
-        <Segmented<ServiceMode>
-          label="Mode"
-          size="sm"
-          disabled={readOnly}
-          value={state.service_mode}
-          options={(Object.keys(SERVICE_MODE_LABELS) as ServiceMode[]).map((m) => ({ value: m, label: SERVICE_MODE_LABELS[m] }))}
-          onChange={(m) => onChange((prev) => setServiceMode(prev, m, ctx))}
-        />
-      </div>
+      <Segmented<ServiceMode>
+        label="Mode"
+        size="sm"
+        disabled={readOnly}
+        value={state.service_mode}
+        options={[
+          // Une ancienne commande « sur place » garde son mode affiché tant qu'on ne le change pas.
+          ...(ENTRY_SERVICE_MODES.includes(state.service_mode) ? [] : [state.service_mode]),
+          ...ENTRY_SERVICE_MODES,
+        ].map((m) => ({ value: m, label: SERVICE_MODE_LABELS[m] }))}
+        onChange={(m) => onChange((prev) => setServiceMode(prev, m, ctx))}
+      />
 
       {mainLines.length === 0 ? (
         <p className="rounded-card border border-dashed border-border py-8 text-center text-muted">

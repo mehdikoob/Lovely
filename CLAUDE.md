@@ -70,7 +70,7 @@ Le gérant n'utilise ni Uber Eats ni Deliveroo (décision du 14/10/2026) : page 
 - État de l'éditeur : fonctions pures dans `features/entry/editor.ts`. Toute modification passe par une mise à jour fonctionnelle (`EditorUpdate`) pour qu'aucun appui rapide ne soit perdu.
 - Écriture : TOUJOURS via la file `features/entry/outbox.ts` (IndexedDB) → RPC `save_order(date, order, lines, payments)`, atomique et idempotente (UUID client). Une erreur réseau garde l'opération ; un refus serveur la marque « refusée » (Réessayer / Abandonner).
 - Brouillon de la commande en cours : `features/entry/editorDraft.ts` (IndexedDB, par journée).
-- Canaux proposés : Direct et Autre uniquement. Prix boutique identique partout.
+- Nouvelle commande : pas de choix de canal (toujours `direct`) ; modes proposés « À emporter » (par défaut) et « Livraison » uniquement (`ENTRY_SERVICE_MODES`, plus de « Sur place »). Saisie par lot : canal `direct` seul, sans sélecteur. Prix boutique identique partout.
 - Onglets des catégories sur 3 lignes fixes (colonne `categories.picker_row`, puis `sort_order`, via `pickerRows` dans `src/domain/catalog.ts`) : CROUSTY | BURGERS | SALADES | BOX | P'TIT BOU (passe à la ligne si l'écran est étroit) / BUCKET SOLO | BUCKET DUO | BUCKET FAMILY | BUCKET PERSO / DESSERTS | BOISSONS | FRITES | OFFRE. Les offres temporaires en cours s'affichent dans l'onglet de la catégorie `OFFERS_CATEGORY_NAME` (« Offre »). Une nouvelle catégorie va en ligne 3 par défaut.
 - Saisie par lot : une commande `entry_mode = batch` par canal et par journée, sans paiement (répartition à la clôture).
 - Les lignes portent un instantané (nom, prix, supplément menu, taux) ; changer de mode de vente recalcule prix et taux des lignes produits.

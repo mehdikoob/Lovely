@@ -245,10 +245,6 @@ export function setLineType(state: EditorState, lineId: string, type: Extract<Li
   }
 }
 
-export function setChannel(state: EditorState, channel: Channel): EditorState {
-  return { ...state, channel }
-}
-
 export function setServiceMode(state: EditorState, mode: ServiceMode, ctx: PricingContext): EditorState {
   return { ...state, service_mode: mode, lines: repriceLines(state.lines, ctx, mode) }
 }

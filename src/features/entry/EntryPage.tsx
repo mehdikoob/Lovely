@@ -183,7 +183,7 @@ export function EntryPage() {
             catalog={pricing.catalog}
             ctx={pricing.ctx}
             orders={orders}
-            channels={['direct', 'other']}
+            channels={['direct']}
             readOnly={readOnly}
             onSave={saveBatch}
           />

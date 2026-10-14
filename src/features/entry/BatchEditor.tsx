@@ -82,14 +82,16 @@ function BatchForm({ catalog, ctx, channel, channels, onChannelChange, existing,
 
   return (
     <div className="space-y-4">
-      <Segmented<Channel>
-        label="Canal du lot"
-        value={channel}
-        options={channels.map((c) => ({ value: c, label: CHANNEL_LABELS[c] }))}
-        onChange={onChannelChange}
-      />
+      {channels.length > 1 && (
+        <Segmented<Channel>
+          label="Canal du lot"
+          value={channel}
+          options={channels.map((c) => ({ value: c, label: CHANNEL_LABELS[c] }))}
+          onChange={onChannelChange}
+        />
+      )}
       <p className="text-sm text-muted">
-        Quantités totales vendues sur la journée ({CHANNEL_LABELS[channel]}). Les paiements se répartissent à la clôture.
+        Quantités totales vendues sur la journée. Les paiements se répartissent à la clôture.
       </p>
       <input
         type="search"

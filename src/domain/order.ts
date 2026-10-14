@@ -26,6 +26,9 @@ export const SERVICE_MODE_LABELS: Record<ServiceMode, string> = {
   delivery: 'Livraison',
 }
 
+/** Modes proposés à la saisie (décision du gérant, 15/10/2026) : pas de « Sur place ». */
+export const ENTRY_SERVICE_MODES: readonly ServiceMode[] = ['takeaway', 'delivery']
+
 export const CHANNEL_LABELS: Record<Channel, string> = {
   direct: 'Direct',
   uber_eats: 'Uber Eats',
