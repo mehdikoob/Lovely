@@ -591,6 +591,41 @@ begin
 end;
 $$;
 
+-- =============================================================================
+-- 8. Charges générales
+-- =============================================================================
+
+create function tests.test_16_charges() returns setof text language plpgsql as $$
+declare
+  v_id uuid := gen_random_uuid();
+begin
+  return next is(
+    tests.try_as(tests.admin(), format(
+      'insert into public.charges (id, label, category, amount_cents, periodicity, start_date) values (%L, %L, %L, 150000, %L, %L)',
+      v_id, 'Loyer test', 'Local', 'monthly', '2020-01-01')),
+    'OK', 'gérant : crée une charge mensuelle');
+  return next is(tests.rows_as(tests.admin(), format('update public.charges set amount_cents = 160000, end_date = %L where id = %L', '2020-06-30', v_id)),
+    1::bigint, 'gérant : modifie une charge');
+  return next ok(exists(select 1 from public.audit_log where table_name = 'charges' and row_id = v_id::text and action = 'update'),
+    'les modifications de charges sont auditées');
+  return next matches(
+    tests.try_as(tests.admin(), $q$insert into public.charges (label, category, amount_cents, start_date) values ('X', 'Autre', 0, '2020-01-01')$q$),
+    'check constraint', 'montant nul refusé');
+  return next matches(
+    tests.try_as(tests.admin(), $q$insert into public.charges (label, category, amount_cents, start_date, end_date) values ('X', 'Autre', 100, '2020-02-01', '2020-01-01')$q$),
+    'check constraint', 'date de fin antérieure au départ refusée');
+  return next is(
+    tests.try_as(tests.admin(), $q$insert into public.charges (label, category, start_date) values ('À renseigner', 'Autre', '2020-01-01')$q$),
+    'OK', 'une ligne sans montant (à renseigner) est acceptée');
+  return next is(tests.rows_as(tests.employee(), 'select * from public.charges'), 0::bigint, 'employé : ne voit aucune charge');
+  return next matches(tests.try_as(null, 'select * from public.charges'), 'permission denied', 'anonyme : charges refusées');
+  return next is(tests.rows_as(tests.admin(), format('delete from public.charges where id = %L', v_id)),
+    1::bigint, 'gérant : supprime une charge');
+  return next ok(exists(select 1 from public.audit_log where table_name = 'charges' and row_id = v_id::text and action = 'delete'),
+    'la suppression reste tracée dans le journal d''audit');
+end;
+$$;
+
 select * from runtests('tests'::name, '^test_');
 
 rollback;

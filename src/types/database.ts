@@ -227,6 +227,51 @@ export type Database = {
           },
         ]
       }
+      charges: {
+        Row: {
+          amount_cents: number | null
+          category: string
+          created_at: string
+          created_by: string | null
+          end_date: string | null
+          id: string
+          label: string
+          note: string | null
+          periodicity: Database["public"]["Enums"]["charge_periodicity"]
+          sort_order: number
+          start_date: string
+          updated_at: string
+        }
+        Insert: {
+          amount_cents?: number | null
+          category: string
+          created_at?: string
+          created_by?: string | null
+          end_date?: string | null
+          id?: string
+          label: string
+          note?: string | null
+          periodicity?: Database["public"]["Enums"]["charge_periodicity"]
+          sort_order?: number
+          start_date: string
+          updated_at?: string
+        }
+        Update: {
+          amount_cents?: number | null
+          category?: string
+          created_at?: string
+          created_by?: string | null
+          end_date?: string | null
+          id?: string
+          label?: string
+          note?: string | null
+          periodicity?: Database["public"]["Enums"]["charge_periodicity"]
+          sort_order?: number
+          start_date?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       devices: {
         Row: {
           created_at: string
@@ -1442,6 +1487,7 @@ export type Database = {
     }
     Enums: {
       adjustment_kind: "sale" | "payment"
+      charge_periodicity: "once" | "monthly" | "yearly"
       day_status: "draft" | "validated" | "locked"
       entry_mode: "order" | "batch"
       formula_item_type: "bouchee" | "frites" | "boisson" | "sauce" | "autre"
@@ -1585,6 +1631,7 @@ export const Constants = {
   public: {
     Enums: {
       adjustment_kind: ["sale", "payment"],
+      charge_periodicity: ["once", "monthly", "yearly"],
       day_status: ["draft", "validated", "locked"],
       entry_mode: ["order", "batch"],
       formula_item_type: ["bouchee", "frites", "boisson", "sauce", "autre"],

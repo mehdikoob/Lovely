@@ -3,11 +3,13 @@ import { fetchPurchases, savePurchase, setPurchaseCancelled } from '@/services/p
 
 const KEY = ['purchases'] as const
 
-/** Un achat lié à un article de stock change aussi le stock. */
+/** Un achat change aussi le stock (s'il est lié à un article) et le résultat financier. */
 function invalidate(queryClient: ReturnType<typeof useQueryClient>) {
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: KEY }),
     queryClient.invalidateQueries({ queryKey: ['stock'] }),
+    queryClient.invalidateQueries({ queryKey: ['finance'] }),
+    queryClient.invalidateQueries({ queryKey: ['dashboard'] }),
   ])
 }
 

@@ -15,10 +15,12 @@ import {
   type DayRow,
   type PeriodKind,
 } from '@/domain/dashboard'
+import { periodFinance } from '@/domain/charges'
 import { formatEuros } from '@/domain/money'
 import type { PaymentKind } from '@/domain/reconciliation'
 import { addDays, addMonths, formatDate, formatLongDay, formatMonth, todayIso } from '@/lib/dates'
 import { errorMessage } from '@/lib/errors'
+import { FinanceSummary } from '@/features/charges/FinanceSummary'
 import { useEntryReference } from '@/features/entry/useEntry'
 import { BarList, DailyRevenueChart, rankedItems, shareItems } from './charts'
 import { useDashboardData } from './useDashboard'
@@ -210,6 +212,9 @@ function DashboardContent({ data, period, today, settings, stale }: ContentProps
           )}
         </Card>
       </div>
+
+      {/* Résultat financier : Ventes − (Achats + Charges) */}
+      <FinanceSummary summary={periodFinance(data, period.from, period.to)} title="Résultat" />
 
       {/* Alertes */}
       {alertCount > 0 && (

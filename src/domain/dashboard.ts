@@ -129,6 +129,15 @@ export type Totals = {
   cancelled_value_cents: Cents
 }
 
+/** CA TTC d'une période (ventes + ajustements de CA) : même définition partout (tableau de bord, résultat). */
+export function revenueTtc(
+  summaries: readonly Pick<SummaryRow, 'service_date' | 'revenue_ttc_cents' | 'sale_adjustments_cents'>[],
+  from: string,
+  to: string,
+): Cents {
+  return summaries.filter(within(from, to)).reduce((acc, r) => acc + n(r.revenue_ttc_cents) + n(r.sale_adjustments_cents), 0)
+}
+
 export function computeTotals(
   data: { summaries: readonly SummaryRow[]; vat: readonly VatRow[]; orderSales: readonly OrderSalesRow[] },
   from: string,
@@ -143,7 +152,7 @@ export function computeTotals(
   const orderRevenue = sum(orders, (o) => n(o.revenue_ttc_cents))
 
   return {
-    revenue_ttc_cents: sum(s, (r) => n(r.revenue_ttc_cents) + n(r.sale_adjustments_cents)),
+    revenue_ttc_cents: revenueTtc(data.summaries, from, to),
     revenue_ht_cents: sum(v, (r) => n(r.revenue_ht_cents)),
     vat_cents: sum(v, (r) => n(r.vat_cents)),
     order_count: orderCount,

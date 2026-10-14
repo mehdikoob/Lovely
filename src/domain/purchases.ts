@@ -53,6 +53,17 @@ export function totalSpent(purchases: readonly Purchase[]): Cents {
   return sumCents(purchases.filter(isActivePurchase).map((p) => p.total_ttc_cents))
 }
 
+/** Achats payés sur une période (date d'achat incluse, achats annulés exclus). */
+export function purchasesTotal(
+  purchases: readonly Pick<Purchase, 'purchase_date' | 'total_ttc_cents' | 'cancelled_at'>[],
+  from: string,
+  to: string,
+): Cents {
+  return sumCents(
+    purchases.filter((p) => isActivePurchase(p) && p.purchase_date >= from && p.purchase_date <= to).map((p) => p.total_ttc_cents),
+  )
+}
+
 /** Tri d'affichage : plus récent d'abord (date d'achat, puis heure de saisie). */
 export function sortPurchases(purchases: readonly Purchase[]): Purchase[] {
   return [...purchases].sort(

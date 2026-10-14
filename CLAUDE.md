@@ -50,7 +50,7 @@ Le gérant n'utilise ni Uber Eats ni Deliveroo (décision du 14/10/2026) : page 
 - Cycle d'une journée : `draft → validated → locked`. Réouverture d'une journée validée uniquement via `reopen_day` ; verrouillage par mois entier via `lock_month`. Commandes, lignes et paiements ne sont modifiables qu'en `draft` ; ensuite, on corrige par `adjustments` (ajout seul).
 - Le premier compte créé devient `admin`, les suivants `employee` (aucun accès en V1).
 - Vues `v_day_summary`, `v_day_payments`, `v_vat_by_rate`, `v_product_sales`, `v_order_sales` : elles font uniquement des sommes (`security_invoker`).
-- Tables `stock_items`, `stock_rules`, `stock_movements` : voir « Stock ».
+- Tables `stock_items`, `stock_rules`, `stock_movements` : voir « Stock ». Table `charges` : voir « Charges ».
 - Table `purchases` (achats) : lecture, ajout et correction par le gérant ; jamais de suppression (pas de politique RLS + trigger `private.guard_purchases`), on annule via `cancelled_at`. Auditée.
 
 ## Authentification
@@ -90,6 +90,15 @@ Le gérant n'utilise ni Uber Eats ni Deliveroo (décision du 14/10/2026) : page 
 - Un achat peut être lié à un article de stock (`stock_item_id`) : sa quantité entre alors dans le stock.
 - Rubrique Sandwichs : en réflexion côté gérant, ne rien construire de définitif sans ses informations.
 
+## Charges (`/charges?p=jour|semaine|mois|annee|periode&d=&du=&au=`)
+- Dépenses générales hors marchandises, séparées des Achats dans l'interface, réunies dans les calculs. Entrée de menu avec icône (`components/ui/ChargesIcon`).
+- Table `charges` : libellé, catégorie (texte libre, suggestions `DEFAULT_CHARGE_CATEGORIES`), montant (vide = ligne à renseigner, non comptée), périodicité `once` / `monthly` / `yearly`, date de départ, date de fin facultative, commentaire. Création, modification et suppression par le gérant (suppression confirmée à l'écran, tracée par l'audit).
+- Échéances (`src/domain/charges.ts`) : ponctuelle à sa date ; mensuelle au même jour chaque mois (ramené au dernier jour des mois courts) ; annuelle au même jour chaque année ; jusqu'à `end_date`. Le loyer de 1 500 €/mois compte 1 500 € dans chaque mois concerné.
+- Périodes arrêtées à aujourd'hui comme le tableau de bord (`resolveChargesPeriod`, année incluse).
+- Résultat (`periodFinance` / `financialSummary`) : Dépenses totales = Achats + Charges ; Résultat = Ventes − (Achats + Charges) ; taux = Résultat ÷ Ventes × 100. Ventes = `revenueTtc` (même définition que le CA du tableau de bord). Affiché dans Charges et dans le Tableau de bord (`features/charges/FinanceSummary`).
+- Lignes de départ (gérant, 14/10/2026) : Frais bancaires 1 à 4, Électricité / Énergie, Loyer, Téléphone, 4 assurances, Communication / Com — mensuelles, montant à renseigner, modifiables ligne par ligne (« + Ligne » par catégorie).
+- Données : `services/charges.service.ts`, hooks `features/charges/useCharges.ts` (clés `['charges']`, `['finance', du, au]`).
+
 ## Stock (`/stock`)
 - Volontairement limité à 4 articles (`stock_items`) : pains burger, canettes, bouteilles, emballages. Viande, frites, sauces et autres ingrédients ne sont PAS suivis.
 - Stock = dernier inventaire + achats liés − sorties automatiques ± ajustements, en comptant tout ce qui est daté du jour de l'inventaire ou après (inventaire compté avant le service et avant de ranger les achats du jour). Calcul : `src/domain/stock.ts`.
@@ -99,7 +108,7 @@ Le gérant n'utilise ni Uber Eats ni Deliveroo (décision du 14/10/2026) : page 
 - Données : `services/stock.service.ts`, hooks `features/stock/useStock.ts` (clé `['stock']`, invalidée aussi par les achats).
 
 ## Tableau de bord (`/`)
-- Calculs : `src/domain/dashboard.ts` (périodes jour/semaine/mois/libre comparées « à date » à la période précédente, totaux, panier moyen hors lots, répartitions, classements, alertes).
+- Calculs : `src/domain/dashboard.ts` (périodes jour/semaine/mois/libre comparées « à date » à la période précédente, totaux, panier moyen hors lots, répartitions, classements, alertes). Bloc « Résultat » : Ventes, Achats, Charges, Dépenses totales, Résultat, Taux de résultat (`src/domain/charges.ts`).
 - Données : `services/dashboard.service.ts` charge en une fois la période et sa comparaison depuis les vues (`v_day_summary`, `v_vat_by_rate`, `v_order_sales`, `v_day_payments`, `v_product_sales`).
 - Période dans l'URL : `?p=jour|semaine|mois|periode&d=AAAA-MM-JJ&du=…&au=…`.
 - Graphiques en HTML/CSS (`features/dashboard/charts.tsx`) : une seule série, barres `amount` (framboise), valeurs écrites en texte, info-bulle et vue tableau.
