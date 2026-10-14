@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   computeLineTotals,
   discountFromPercent,
+  formatOrderNumber,
   orderLinesForSave,
   computeLines,
   resolvePayments,
@@ -141,5 +142,13 @@ describe('orderLinesForSave', () => {
     const supp = line({ parent_line_id: main.id })
     const ordered = orderLinesForSave(computeLines([supp, main]))
     expect(ordered.map((l) => l.id)).toEqual([main.id, supp.id])
+  })
+})
+
+describe('formatOrderNumber', () => {
+  it('affiche le numéro attribué par la base, ou un repère en attente', () => {
+    expect(formatOrderNumber('100042')).toBe('#100042')
+    expect(formatOrderNumber('010001')).toBe('#010001')
+    expect(formatOrderNumber(null)).toBe('#…')
   })
 })

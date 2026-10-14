@@ -53,6 +53,7 @@ export async function fetchDay(serviceDate: string): Promise<DayData> {
 
   const orders: DayOrder[] = rows.map((row) => ({
     createdAt: row.created_at,
+    orderNumber: row.order_number,
     order: {
       id: row.id,
       entry_mode: row.entry_mode,

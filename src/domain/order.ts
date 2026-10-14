@@ -29,6 +29,15 @@ export const SERVICE_MODE_LABELS: Record<ServiceMode, string> = {
 /** Modes proposés à la saisie (décision du gérant, 15/10/2026) : pas de « Sur place ». */
 export const ENTRY_SERVICE_MODES: readonly ServiceMode[] = ['takeaway', 'delivery']
 
+/**
+ * Numéro de commande affiché : « #100042 » (MM + compteur mensuel sur 4 chiffres).
+ * Le numéro est attribué une seule fois par la base à l'enregistrement ; tant qu'une commande
+ * attend l'envoi (hors ligne), elle n'en a pas encore.
+ */
+export function formatOrderNumber(orderNumber: string | null): string {
+  return orderNumber ? `#${orderNumber}` : '#…'
+}
+
 export const CHANNEL_LABELS: Record<Channel, string> = {
   direct: 'Direct',
   uber_eats: 'Uber Eats',

@@ -534,6 +534,9 @@ export type Database = {
           entry_mode: Database["public"]["Enums"]["entry_mode"]
           id: string
           note: string | null
+          number_month: string | null
+          number_seq: number | null
+          order_number: string | null
           ordered_at: string | null
           sales_day_id: string
           service_mode: Database["public"]["Enums"]["service_mode"]
@@ -549,6 +552,9 @@ export type Database = {
           entry_mode?: Database["public"]["Enums"]["entry_mode"]
           id?: string
           note?: string | null
+          number_month?: string | null
+          number_seq?: number | null
+          order_number?: string | null
           ordered_at?: string | null
           sales_day_id: string
           service_mode?: Database["public"]["Enums"]["service_mode"]
@@ -564,6 +570,9 @@ export type Database = {
           entry_mode?: Database["public"]["Enums"]["entry_mode"]
           id?: string
           note?: string | null
+          number_month?: string | null
+          number_seq?: number | null
+          order_number?: string | null
           ordered_at?: string | null
           sales_day_id?: string
           service_mode?: Database["public"]["Enums"]["service_mode"]

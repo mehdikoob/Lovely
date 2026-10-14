@@ -13,8 +13,8 @@ function payload(id: string, note: string | null = null): OrderPayload {
 }
 
 const server: DayOrder[] = [
-  { ...payload('a'), createdAt: '2026-10-13T18:00:00Z' },
-  { ...payload('b'), createdAt: '2026-10-13T19:00:00Z' },
+  { ...payload('a'), createdAt: '2026-10-13T18:00:00Z', orderNumber: '100001' },
+  { ...payload('b'), createdAt: '2026-10-13T19:00:00Z', orderNumber: '100002' },
 ]
 
 const save = (orderId: string, queuedAt: string, extra: Partial<OutboxOp> = {}): OutboxOp => ({
@@ -54,7 +54,12 @@ describe('mergeDayOrders', () => {
 
   it('une modification en attente remplace la version serveur et garde sa place', () => {
     const view = mergeDayOrders(server, [save('a', '2026-10-13T20:00:00Z')], DAY)
-    expect(view[0]).toMatchObject({ order: { id: 'a', note: 'modifiée' }, sync: 'pending', createdAt: '2026-10-13T18:00:00Z' })
+    expect(view[0]).toMatchObject({ order: { id: 'a', note: 'modifiée' }, sync: 'pending', createdAt: '2026-10-13T18:00:00Z', orderNumber: '100001' })
+  })
+
+  it('une commande pas encore envoyée n’a pas encore de numéro', () => {
+    const view = mergeDayOrders(server, [save('c', '2026-10-13T20:00:00Z')], DAY)
+    expect(view.map((o) => o.orderNumber)).toEqual(['100001', '100002', null])
   })
 
   it('une nouvelle commande en attente apparaît à la fin', () => {

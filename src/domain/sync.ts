@@ -19,7 +19,8 @@ type OpBase = {
 export type OutboxOp = (OpBase & { kind: 'save'; payload: OrderPayload }) | (OpBase & { kind: 'delete' })
 
 /** Commande d'une journée telle que lue sur le serveur. */
-export type DayOrder = OrderPayload & { createdAt: string }
+/** Commande d'une journée ; orderNumber = numéro attribué par la base (null tant qu'elle n'est pas envoyée). */
+export type DayOrder = OrderPayload & { createdAt: string; orderNumber: string | null }
 
 export type DayOrderView = DayOrder & { sync: 'synced' | SyncState; syncError?: string }
 
@@ -70,6 +71,7 @@ export function mergeDayOrders(
     byId.set(op.orderId, {
       ...op.payload,
       createdAt: existing?.createdAt ?? op.queuedAt,
+      orderNumber: existing?.orderNumber ?? null,
       sync: op.state,
       syncError: op.error,
     })

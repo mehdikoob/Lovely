@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Alert, Amount, Badge, Button, Dialog, cn } from '@/components/ui'
-import { CHANNEL_LABELS, SERVICE_MODE_LABELS } from '@/domain/order'
+import { CHANNEL_LABELS, SERVICE_MODE_LABELS, formatOrderNumber } from '@/domain/order'
 import type { DayOrderView } from '@/domain/sync'
 import { formatTime } from '@/lib/dates'
 
@@ -29,7 +29,6 @@ function orderTotal(order: DayOrderView): number {
 
 export function DayOrdersList({ orders, readOnly, editingId, onEdit, onDuplicate, onDelete, onRetry, onDiscard }: Props) {
   const [confirmDelete, setConfirmDelete] = useState<DayOrderView | null>(null)
-  let number = 0
 
   if (orders.length === 0) return <p className="text-muted">Aucune commande saisie pour cette journée.</p>
 
@@ -38,7 +37,6 @@ export function DayOrdersList({ orders, readOnly, editingId, onEdit, onDuplicate
       <ul className="space-y-2">
         {orders.map((o) => {
           const isBatch = o.order.entry_mode === 'batch'
-          if (!isBatch) number += 1
           const cancelled = o.order.status === 'cancelled'
           return (
             <li
@@ -52,7 +50,7 @@ export function DayOrdersList({ orders, readOnly, editingId, onEdit, onDuplicate
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0 space-y-1">
                   <p className="font-display text-lg uppercase tracking-wide">
-                    {isBatch ? 'Lot' : `#${number}`}
+                    {isBatch ? 'Lot' : formatOrderNumber(o.orderNumber)}
                     <span className="ml-2 font-sans text-sm normal-case tracking-normal text-muted tabular">
                       {formatTime(o.createdAt)}
                     </span>

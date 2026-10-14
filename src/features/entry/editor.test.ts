@@ -124,7 +124,7 @@ describe('éditeur de commande', () => {
       [3, false, 1950],
       [2, true, 1900],
     ])
-    expect(batchFromOrder({ ...r.payload, createdAt: '' })).toEqual({ 'p-crispy': { single: 3, menu: 2 } })
+    expect(batchFromOrder({ ...r.payload, createdAt: '', orderNumber: null })).toEqual({ 'p-crispy': { single: 3, menu: 2 } })
     expect(buildBatchPayload('b', 'direct', {}, ctx, newId)).toEqual({ ok: false, error: 'Le lot est vide.' })
   })
 
@@ -133,7 +133,7 @@ describe('éditeur de commande', () => {
     s = addSupplement(s, s.lines[0]!.id, cheddar, ctx, newId)
     const r = buildPayload(s, newId)
     if (!r.ok) throw new Error(r.error)
-    const order = { ...r.payload, createdAt: '2026-10-13T18:00:00Z' }
+    const order = { ...r.payload, createdAt: '2026-10-13T18:00:00Z', orderNumber: '100001' }
 
     const edited = editorFromOrder(order)
     expect(edited).toMatchObject({ isExisting: true, orderId: s.orderId })

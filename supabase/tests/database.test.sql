@@ -601,6 +601,46 @@ begin
 end;
 $$;
 
+-- =============================================================================
+-- 9. Numéros de commande mensuels (MM + compteur sur 4 chiffres)
+-- =============================================================================
+
+create function tests.test_17_order_numbers() returns setof text language plpgsql as $$
+declare
+  v_a uuid := gen_random_uuid();
+  v_b uuid := gen_random_uuid();
+  v_c uuid := gen_random_uuid();
+  v_batch uuid := gen_random_uuid();
+begin
+  perform tests.simple_order('2020-01-15', v_a);
+  perform tests.simple_order('2020-01-16', v_b);
+  return next is((select order_number from public.orders where id = v_a), '010001', '1re commande de janvier : 010001');
+  return next is((select order_number from public.orders where id = v_b), '010002', 'le compteur continue sur le mois, toutes journées confondues');
+
+  perform tests.simple_order('2020-01-15', v_a); -- renvoi / modification de la même commande
+  return next is((select order_number from public.orders where id = v_a), '010001', 'une modification garde son numéro');
+  perform tests.try_as(tests.admin(), format('update public.orders set order_number = %L where id = %L', '999999', v_a));
+  return next is((select order_number from public.orders where id = v_a), '010001', 'le numéro ne peut pas être réécrit');
+
+  perform tests.try_as(tests.admin(), format('delete from public.orders where id = %L', v_b));
+  perform tests.simple_order('2020-01-17', v_c);
+  return next is((select order_number from public.orders where id = v_c), '010003',
+    'ni renvoi ni suppression ne consomment ou libèrent de numéro');
+
+  perform tests.simple_order('2020-02-03', gen_random_uuid());
+  return next is((select order_number from public.orders o join public.sales_days d on d.id = o.sales_day_id where d.service_date = '2020-02-03'),
+    '020001', 'nouveau mois : le compteur repart à 0001');
+
+  perform tests.try_as(tests.admin(), format('select public.save_order(%L, %L, %L, %L)', '2020-01-15',
+    tests.order_json(v_batch, 'served', 'batch'), jsonb_build_array(tests.line(gen_random_uuid(), null, 'Lot', 2000)), '[]'));
+  return next ok((select order_number is null from public.orders where id = v_batch), 'une saisie par lot n''a pas de numéro');
+
+  return next is(private.format_order_number('2026-10-01', 42), '100042', 'octobre, commande n°42 : 100042');
+  return next is(private.format_order_number('2026-12-01', 350), '120350', 'décembre, commande n°350 : 120350');
+  return next is(private.format_order_number('2026-10-01', 10000), '1010000', 'au-delà de 9 999, le compteur s''allonge');
+end;
+$$;
+
 select * from runtests('tests'::name, '^test_');
 
 rollback;
