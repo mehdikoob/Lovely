@@ -14,7 +14,6 @@ export function AuthLayout({ title, children }: { title: string; children: React
           <h1 className="text-3xl">{title}</h1>
           {children}
         </Card>
-        <p className="text-center text-xs text-muted">Outil de suivi interne. Ce n'est pas une caisse enregistreuse.</p>
       </div>
     </main>
   )

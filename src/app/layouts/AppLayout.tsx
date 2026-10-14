@@ -19,12 +19,11 @@ const NAV: ReadonlyArray<{ to: string; label: string; end: boolean; icon?: React
 ]
 
 export function AppLayout() {
-  const { profile, session, signOut } = useAuth()
+  const { signOut } = useAuth()
   const navigation = useNavigation()
 
   // Envoi des commandes en attente, quelle que soit la page ouverte.
   useEffect(() => startOutbox(), [])
-  const name = profile?.display_name || session?.user.email || ''
 
   return (
     <div className="flex min-h-dvh flex-col">
@@ -34,7 +33,6 @@ export function AppLayout() {
           <header className="flex items-center justify-between gap-3 py-3">
             <Logo className="h-10" />
             <div className="flex min-w-0 items-center gap-2">
-              <span className="hidden truncate text-sm text-muted sm:inline">{name}</span>
               <Button variant="secondary" size="md" onClick={() => void signOut()}>
                 Déconnexion
               </Button>
