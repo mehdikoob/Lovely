@@ -1,7 +1,7 @@
 # CLAUDE.md — O'81 (ex-LovelyFood81)
 
 Outil de suivi des ventes et de rapprochement de trésorerie pour un fast-food (auto-entreprise, un seul utilisateur : le gérant).
-Le restaurant s'appelle **O'81** depuis le 14/10/2026 (anciennement LovelyFood81). Les noms techniques existants (projet Vercel `lovelyfood81`, dépôt, bases IndexedDB `lovelyfood81*`) restent inchangés : les renommer ferait perdre les saisies en attente.
+Le restaurant s'appelle **O'81** depuis le 14/10/2026 (anciennement LovelyFood81). Les noms techniques existants (projet Vercel `lovelyfood81` et son adresse historique, dépôt, bases IndexedDB `lovelyfood81*`) restent inchangés : les renommer ferait perdre les saisies en attente.
 **Ce n'est pas une caisse enregistreuse** : pas d'encaissement en temps réel. Ne jamais le présenter ou le nommer comme tel.
 
 Références : `Spec.md` (spec d'origine), `PLAN.md` (décisions validées, schéma, phases). En cas de conflit, PLAN.md prime.
@@ -108,10 +108,10 @@ Ne jamais utiliser une couleur en dur : ajouter un token dans `theme.css`. Tout 
 
 ## Déploiement
 - Dépôt GitHub privé `mehdikoob/Lovely`, branche `main`.
-- Vercel : projet `lovelyfood81` (espace « Mehdi Koob's projects », offre Hobby pour la phase de test ; passage en Pro avant un usage commercial réel). Production : https://lovelyfood81.vercel.app.
+- Vercel : projet `lovelyfood81` (espace « Mehdi Koob's projects », offre Hobby pour la phase de test ; passage en Pro avant un usage commercial réel). Production : https://o81.vercel.app (domaine principal, ajouté le 14/10/2026) ; l'ancienne adresse https://lovelyfood81.vercel.app sert la même production.
 - En Hobby, les déploiements depuis Git sont bloqués (« commit author did not have contributing access ») et la CLI l'est aussi si elle envoie les métadonnées Git. Procédure de mise en production (après confirmation du gérant) : `git archive HEAD` dans un dossier temporaire sans `.git`, y copier `.vercel/` (lien du projet) et `.vercelignore`, puis `npx vercel@latest deploy --prod --yes` depuis ce dossier. Vérifier ensuite que le CSS servi contient la couleur `--color-primary` de `theme.css`. En Pro, chaque push sur `main` déploiera la production.
 - Variables Vercel (Production et Preview) : `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` uniquement. Ne jamais ajouter l'intégration Supabase de Vercel (elle injecte la clé `service_role`).
-- Supabase → Authentication → URL Configuration : Site URL = l'URL de production ; Redirect URLs = `https://lovelyfood81.vercel.app/**`, `https://lovelyfood81-*.vercel.app/**` (previews) et `http://localhost:5173/**`.
+- Supabase → Authentication → URL Configuration : Site URL = https://o81.vercel.app ; Redirect URLs = `https://o81.vercel.app/**`, `https://lovelyfood81.vercel.app/**`, `https://lovelyfood81-*.vercel.app/**` (previews) et `http://localhost:5173/**`.
 - Le connecteur Vercel de Claude n'a pas accès à l'espace « mehdi-koob-s-projects » (403) : les opérations Vercel se font dans le tableau de bord ou par la CLI (connectée sur le PC du gérant).
 
 ## Sécurité et règles de travail
