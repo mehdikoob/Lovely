@@ -156,7 +156,7 @@ function ProductsPanel() {
                       <span className="mt-1 flex flex-wrap gap-1.5">
                         {product.kind !== 'item' && <Badge>{PRODUCT_KIND_LABELS[product.kind]}</Badge>}
                         {product.menu_supplement_cents !== null && (
-                          <Badge tone="gold">
+                          <Badge tone="accent">
                             <span className="tabular">
                               {product.menu_label ?? 'Menu'} +{formatEuros(product.menu_supplement_cents)}
                             </span>

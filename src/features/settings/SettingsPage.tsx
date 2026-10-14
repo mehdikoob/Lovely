@@ -168,7 +168,7 @@ function PaymentMethods({ reference }: { reference: EntryReference }) {
             <span className="flex flex-wrap items-center gap-2">
               <span className="font-medium">{m.name}</span>
               <Badge>{KIND_LABELS[m.kind]}</Badge>
-              {m.is_default && <Badge tone="gold">Par défaut</Badge>}
+              {m.is_default && <Badge tone="accent">Par défaut</Badge>}
             </span>
             <span className="flex items-center gap-2">
               {!m.is_default && m.active && m.kind !== 'platform' && (
@@ -244,7 +244,7 @@ function PlatformRow({ platform }: { platform: Platform }) {
 
   return (
     <div className="space-y-3 rounded-card border border-border p-3">
-      <h3 className="text-lg text-gold">{platform.name}</h3>
+      <h3 className="text-lg text-amount">{platform.name}</h3>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field
           label="Commission (%)"

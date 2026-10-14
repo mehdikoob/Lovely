@@ -61,7 +61,7 @@ export function DayOrdersList({ orders, readOnly, editingId, onEdit, onDuplicate
                     <Badge>{CHANNEL_LABELS[o.order.channel]}</Badge>
                     {!isBatch && <Badge>{SERVICE_MODE_LABELS[o.order.service_mode]}</Badge>}
                     {cancelled && <Badge tone="danger">Annulée</Badge>}
-                    {o.sync === 'pending' && <Badge tone="gold">En attente de synchro</Badge>}
+                    {o.sync === 'pending' && <Badge tone="accent">En attente de synchro</Badge>}
                     {o.sync === 'rejected' && <Badge tone="danger">Refusée</Badge>}
                   </div>
                   <p className="truncate text-sm text-muted">{linesSummary(o)}</p>

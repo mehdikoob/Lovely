@@ -2,8 +2,8 @@ import { useSearchParams } from 'react-router'
 import { Badge, Button } from '@/components/ui'
 import { addDays, todayIso } from '@/lib/dates'
 
-export const DAY_STATUS: Record<string, { label: string; tone: 'neutral' | 'success' | 'gold' }> = {
-  draft: { label: 'Brouillon', tone: 'gold' },
+export const DAY_STATUS: Record<string, { label: string; tone: 'neutral' | 'success' | 'accent' }> = {
+  draft: { label: 'Brouillon', tone: 'accent' },
   validated: { label: 'Validée', tone: 'success' },
   locked: { label: 'Verrouillée', tone: 'neutral' },
 }

@@ -60,10 +60,10 @@ export function ProductPicker({ catalog, offers, disabled, onPickProduct, onPick
               aria-selected={tab === t.id}
               onClick={() => setTab(t.id)}
               className={cn(
-                'min-h-12 whitespace-nowrap rounded-card border px-4 font-display uppercase tracking-wide',
+                'min-h-12 whitespace-nowrap rounded-full border px-5 font-display uppercase tracking-wide',
                 tab === t.id
                   ? 'border-primary bg-primary text-on-primary'
-                  : 'border-border bg-card text-muted hover:text-text',
+                  : 'border-border bg-card text-text hover:bg-card-hover',
               )}
             >
               {t.label}
@@ -82,7 +82,7 @@ export function ProductPicker({ catalog, offers, disabled, onPickProduct, onPick
             className="flex min-h-20 flex-col justify-between gap-1 rounded-card border border-border bg-card p-3 text-left hover:bg-card-hover active:scale-[0.98] disabled:opacity-40"
           >
             <span className="font-semibold leading-tight">{product.name}</span>
-            <span className="tabular font-semibold text-gold">{formatEuros(product.price_cents)}</span>
+            <span className="tabular font-semibold text-amount">{formatEuros(product.price_cents)}</span>
           </button>
         ))}
         {visibleOffers.map((offer) => (
@@ -91,10 +91,10 @@ export function ProductPicker({ catalog, offers, disabled, onPickProduct, onPick
             type="button"
             disabled={disabled}
             onClick={() => onPickOffer(offer)}
-            className="flex min-h-20 flex-col justify-between gap-1 rounded-card border border-primary/60 bg-primary/10 p-3 text-left hover:bg-primary/20 active:scale-[0.98] disabled:opacity-40"
+            className="flex min-h-20 flex-col justify-between gap-1 rounded-card border border-primary/40 bg-primary-soft p-3 text-left hover:border-primary active:scale-[0.98] disabled:opacity-40"
           >
             <span className="font-semibold leading-tight">{offer.name}</span>
-            <span className="tabular font-semibold text-gold">{formatEuros(offer.price_cents)}</span>
+            <span className="tabular font-semibold text-amount">{formatEuros(offer.price_cents)}</span>
           </button>
         ))}
         {visibleProducts.length === 0 && visibleOffers.length === 0 && (

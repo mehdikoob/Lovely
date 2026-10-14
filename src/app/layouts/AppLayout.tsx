@@ -27,7 +27,7 @@ export function AppLayout() {
   return (
     <div className="flex min-h-dvh flex-col">
       {/* Bandeau blanc pleine largeur : logo, compte, navigation */}
-      <div className="border-b border-border bg-card shadow-card">
+      <div className="border-b border-border bg-bg">
         <div className="mx-auto max-w-6xl px-4">
           <header className="flex items-center justify-between gap-3 py-3">
             <Logo className="h-10" />
@@ -49,7 +49,7 @@ export function AppLayout() {
                     className={({ isActive }) =>
                       cn(
                         'flex min-h-12 items-center whitespace-nowrap border-b-[3px] px-4 font-display text-lg uppercase tracking-wide',
-                        isActive ? 'border-primary text-text' : 'border-transparent text-muted hover:text-text',
+                        isActive ? 'border-primary text-primary' : 'border-transparent text-text hover:text-primary',
                       )
                     }
                   >

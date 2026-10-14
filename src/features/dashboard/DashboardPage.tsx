@@ -197,7 +197,7 @@ function DashboardContent({ data, period, today, settings, hasActivePlatform, st
         </Card>
         <Card>
           <p className="text-sm text-muted">Commandes</p>
-          <p className="tabular text-4xl font-semibold text-gold">{current.order_count}</p>
+          <p className="tabular text-4xl font-semibold text-amount">{current.order_count}</p>
           <Delta current={current.order_count} previous={previous.order_count} />
         </Card>
         <Card>
@@ -231,7 +231,7 @@ function DashboardContent({ data, period, today, settings, hasActivePlatform, st
             ))}
             {alerts.missing.length > 0 && (
               <li className="flex items-start gap-2">
-                <span aria-hidden="true" className="text-gold">●</span>
+                <span aria-hidden="true" className="text-amount">●</span>
                 <span>
                   <span className="font-medium">Aucune saisie</span> le{' '}
                   {alerts.missing.slice(0, 6).map((d, i) => (
@@ -248,7 +248,7 @@ function DashboardContent({ data, period, today, settings, hasActivePlatform, st
               </li>
             )}
             {data.pendingPayoutsCents > 0 && (
-              <AlertItem to={ROUTES.payouts} tone="gold">
+              <AlertItem to={ROUTES.payouts} tone="accent">
                 {formatEuros(data.pendingPayoutsCents)} de versements plateformes en attente
               </AlertItem>
             )}
@@ -323,10 +323,10 @@ function SmallTile({ label, cents, previous }: { label: string; cents: number; p
   )
 }
 
-function AlertItem({ to, children, tone = 'danger' }: { to: string; children: ReactNode; tone?: 'danger' | 'gold' }) {
+function AlertItem({ to, children, tone = 'danger' }: { to: string; children: ReactNode; tone?: 'danger' | 'accent' }) {
   return (
     <li className="flex items-start gap-2">
-      <span aria-hidden="true" className={tone === 'danger' ? 'text-primary' : 'text-gold'}>
+      <span aria-hidden="true" className={tone === 'danger' ? 'text-primary' : 'text-amount'}>
         ⚠
       </span>
       <Link to={to} className="underline-offset-2 hover:underline">

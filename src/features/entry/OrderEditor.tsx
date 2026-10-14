@@ -198,7 +198,7 @@ function LineRow({ line, supplementLines, onChange, ctx, catalog, readOnly }: Li
           <p className={cn('font-semibold', line.line_type === 'cancellation' && 'text-muted line-through')}>
             {line.product_name}
             {line.variant_name && <span className="font-normal text-muted"> · {line.variant_name}</span>}
-            {line.is_menu && <span className="font-normal text-gold"> · {menuLabel.toLocaleLowerCase('fr')}</span>}
+            {line.is_menu && <span className="font-normal text-amount"> · {menuLabel.toLocaleLowerCase('fr')}</span>}
           </p>
           {line.line_type !== 'sale' && (
             <p className={cn('text-xs uppercase tracking-wide', line.line_type === 'discount' ? 'text-primary' : 'text-muted')}>
@@ -314,7 +314,7 @@ function Chip({ active, onClick, children }: { active?: boolean; onClick: () => 
       onClick={onClick}
       className={cn(
         'min-h-10 rounded-full border px-3 text-sm font-medium',
-        active ? 'border-gold bg-gold/15 text-gold' : 'border-border text-muted hover:text-text',
+        active ? 'border-transparent bg-primary-soft text-on-primary-soft' : 'border-border text-muted hover:text-text',
       )}
     >
       {children}

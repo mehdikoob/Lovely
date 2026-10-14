@@ -7,9 +7,9 @@ import type { Offer } from '@/services/catalog.service'
 import { OfferDialog } from './OfferDialog'
 import { useOffers } from './useCatalog'
 
-const STATUS_TONE: Record<OfferStatus, 'success' | 'gold' | 'neutral'> = {
+const STATUS_TONE: Record<OfferStatus, 'success' | 'accent' | 'neutral'> = {
   running: 'success',
-  upcoming: 'gold',
+  upcoming: 'accent',
   inactive: 'neutral',
   expired: 'neutral',
 }

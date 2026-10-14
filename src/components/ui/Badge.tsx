@@ -1,13 +1,13 @@
 import type { ReactNode } from 'react'
 import { cn } from './cn'
 
-type Tone = 'neutral' | 'success' | 'danger' | 'gold'
+type Tone = 'neutral' | 'success' | 'danger' | 'accent'
 
 const tones: Record<Tone, string> = {
   neutral: 'border-border text-muted',
   success: 'border-success/40 text-success',
   danger: 'border-primary/50 text-primary',
-  gold: 'border-gold/40 text-gold',
+  accent: 'border-transparent bg-primary-soft text-on-primary-soft',
 }
 
 export function Badge({ tone = 'neutral', children }: { tone?: Tone; children: ReactNode }) {

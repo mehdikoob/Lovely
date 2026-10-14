@@ -281,7 +281,7 @@ function SyncStatus({ online, pending, rejected, flushing }: { online: boolean; 
     )
   }
   return (
-    <p className={cn('text-sm', pending > 0 ? 'text-gold' : 'text-success')}>
+    <p className={cn('text-sm', pending > 0 ? 'text-amount' : 'text-success')}>
       ● {pending > 0 ? `${flushing ? 'Envoi' : 'En attente'} : ${pending} commande(s)` : 'Tout est enregistré'}
     </p>
   )

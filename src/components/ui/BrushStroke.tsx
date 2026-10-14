@@ -1,7 +1,7 @@
 import { cn } from './cn'
 
 /**
- * Trait de pinceau rouge décoratif, à placer en fond de section (spec §13).
+ * Trait de pinceau framboise décoratif, à placer en fond de section (spec §13).
  * Purement décoratif : faible opacité, ignoré par les lecteurs d'écran.
  */
 export function BrushStroke({ className }: { className?: string }) {

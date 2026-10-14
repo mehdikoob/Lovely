@@ -80,7 +80,7 @@ npx supabase migration new <nom>   # nouvelle migration SQL
 - Calculs : `src/domain/dashboard.ts` (périodes jour/semaine/mois/libre comparées « à date » à la période précédente, totaux, panier moyen hors lots, répartitions, classements, alertes).
 - Données : `services/dashboard.service.ts` charge en une fois la période et sa comparaison depuis les vues (`v_day_summary`, `v_vat_by_rate`, `v_order_sales`, `v_day_payments`, `v_product_sales`).
 - Période dans l'URL : `?p=jour|semaine|mois|periode&d=AAAA-MM-JJ&du=…&au=…`.
-- Graphiques en HTML/CSS (`features/dashboard/charts.tsx`) : une seule série, barres or, valeurs écrites en texte, info-bulle et vue tableau.
+- Graphiques en HTML/CSS (`features/dashboard/charts.tsx`) : une seule série, barres `amount` (framboise), valeurs écrites en texte, info-bulle et vue tableau.
 - Alerte « aucune saisie » seulement après la première journée jamais saisie.
 - Seules les plateformes actives apparaissent à la saisie et dans Plateformes.
 
@@ -92,15 +92,15 @@ npx supabase migration new <nom>   # nouvelle migration SQL
 - Franchise de TVA (décision du gérant) : la TVA n'apparaît nulle part dans l'interface ni dans les exports. `franchiseVariant` retire les colonnes HT/TVA (ventes, synthèse, ajustements), la synthèse porte la mention art. 293 B en dernière ligne, l'export « TVA par taux » est masqué. Le moteur reste en base et réapparaît automatiquement si `settings.vat_regime = 'assujetti'`.
 
 ## Direction artistique
-Variante claire « crème & rouge » (choisie par le gérant le 14/10/2026, remplace le thème sombre de la spec §13 ; maquettes : https://claude.ai/artifact/DGUDmZsM5FmpotdDGhbeYN).
-Fond `bg` #F6F3EE (crème), cartes et bandeau `card` #FFFFFF, bordures `border` #E4DED4, actions `primary` #C41E17 avec texte `on-primary` blanc, montants/KPI `gold` #8A6100 (or foncé, lisible sur clair), texte `text` #1C1915, secondaire `muted` #6B645B, ombre légère `shadow-card`.
+Variante « blanc & framboise » (maquette fournie par le gérant le 14/10/2026 ; remplace « crème & rouge » et le thème sombre de la spec §13).
+Fond de page et bandeau `bg` #FFFFFF, cartes `card` #FDFBF7 (blanc chaud), bordures `border` #ECE7DF, actions et sélection `primary` #E01F5A avec texte `on-primary` blanc, états doux (puce menu, badge Brouillon) `primary-soft` #FDE8EE avec texte `on-primary-soft`, montants/KPI `amount` #C8195A, texte `text` #0D0E10, secondaire `muted` #6E7272. Onglets de catégories en pilules (`rounded-full`), navigation active en framboise.
 Titres en `font-display` (Oswald, majuscules), texte en Inter ; utilitaire `tabular` pour les chiffres. Boutons tactiles hauteur min `min-h-touch` (3,5 rem). Logo O'81 noir sur fond transparent (`/logo-o81-dark.png`, source `assets/logo-o81-source.webp`) uniquement dans l'en-tête et sur l'écran de connexion. Pas d'animations superflues.
-Ne jamais utiliser une couleur en dur : ajouter un token dans `theme.css`. Tout élément posé sur `bg-primary` utilise `text-on-primary`.
+Ne jamais utiliser une couleur en dur : ajouter un token dans `theme.css`. Tout élément posé sur `bg-primary` utilise `text-on-primary`. Tout élément posé sur `bg-primary-soft` utilise `text-on-primary-soft`.
 
 ## Déploiement
 - Dépôt GitHub privé `mehdikoob/Lovely`, branche `main`.
 - Vercel : projet `lovelyfood81` (espace « Mehdi Koob's projects », offre Hobby pour la phase de test ; passage en Pro avant un usage commercial réel). Production : https://lovelyfood81.vercel.app.
-- En Hobby, les déploiements depuis Git sont bloqués (« commit author did not have contributing access ») et la CLI l'est aussi si elle envoie les métadonnées Git. Procédure de mise en production (après confirmation du gérant) : `git archive HEAD` dans un dossier temporaire sans `.git`, y copier `.vercel/` (lien du projet) et `.vercelignore`, puis `npx vercel@latest deploy --prod --yes` depuis ce dossier. Vérifier ensuite que le CSS servi contient `f6f3ee`. En Pro, chaque push sur `main` déploiera la production.
+- En Hobby, les déploiements depuis Git sont bloqués (« commit author did not have contributing access ») et la CLI l'est aussi si elle envoie les métadonnées Git. Procédure de mise en production (après confirmation du gérant) : `git archive HEAD` dans un dossier temporaire sans `.git`, y copier `.vercel/` (lien du projet) et `.vercelignore`, puis `npx vercel@latest deploy --prod --yes` depuis ce dossier. Vérifier ensuite que le CSS servi contient la couleur `--color-primary` de `theme.css`. En Pro, chaque push sur `main` déploiera la production.
 - Variables Vercel (Production et Preview) : `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` uniquement. Ne jamais ajouter l'intégration Supabase de Vercel (elle injecte la clé `service_role`).
 - Supabase → Authentication → URL Configuration : Site URL = l'URL de production ; Redirect URLs = `https://lovelyfood81.vercel.app/**`, `https://lovelyfood81-*.vercel.app/**` (previews) et `http://localhost:5173/**`.
 - Le connecteur Vercel de Claude n'a pas accès à l'espace « mehdi-koob-s-projects » (403) : les opérations Vercel se font dans le tableau de bord ou par la CLI (connectée sur le PC du gérant).

@@ -134,7 +134,7 @@ export function DaysPage() {
                     {s ? <Badge tone={s.tone}>{s.label}</Badge> : <Badge>Pas de saisie</Badge>}
                     {r.orders > 0 && <span className="text-sm text-muted">{r.orders} commande(s)</span>}
                     {r.worstDiff !== null && r.worstDiff !== 0 && (
-                      <span className={cn('text-sm tabular', r.exceeds ? 'text-primary' : 'text-gold')}>
+                      <span className={cn('text-sm tabular', r.exceeds ? 'text-primary' : 'text-amount')}>
                         écart {r.worstDiff > 0 ? '+' : ''}
                         {formatEuros(r.worstDiff)}
                       </span>

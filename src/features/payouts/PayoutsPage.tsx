@@ -18,7 +18,7 @@ import type { Platform } from '@/services/entry.service'
 import { fetchPayouts, fetchPlatformGross, savePayout, type PlatformPayout } from '@/services/payouts.service'
 import { useEntryReference } from '@/features/entry/useEntry'
 
-const TONE: Record<PayoutStatus, 'gold' | 'success' | 'danger'> = { pending: 'gold', received: 'success', discrepancy: 'danger' }
+const TONE: Record<PayoutStatus, 'accent' | 'success' | 'danger'> = { pending: 'accent', received: 'success', discrepancy: 'danger' }
 
 export function PayoutsPage() {
   const reference = useEntryReference()
@@ -203,7 +203,7 @@ function PayoutDialog({ payout, platform, onClose }: { payout: PlatformPayout | 
               <dt className="text-muted">Commission ({platform.commission_bp / 100} %)</dt>
               <dd className="text-right">−{formatEuros(commissionCents(gross.data ?? 0, platform.commission_bp))}</dd>
               <dt className="font-semibold">Versement attendu</dt>
-              <dd className="text-right font-semibold text-gold">{formatEuros(expected)}</dd>
+              <dd className="text-right font-semibold text-amount">{formatEuros(expected)}</dd>
             </dl>
           )}
           {samePeriod && <p className="pt-2 text-xs text-muted">Montant attendu conservé tel qu'enregistré.</p>}

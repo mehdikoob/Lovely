@@ -102,7 +102,7 @@ function BatchForm({ catalog, ctx, channel, channels, onChannelChange, existing,
 
       {sections.map(({ category, products }) => (
         <section key={category.id} className="space-y-1">
-          <h3 className="text-lg text-gold">{category.name}</h3>
+          <h3 className="text-lg text-amount">{category.name}</h3>
           <ul className="divide-y divide-border rounded-card border border-border bg-card">
             {products.map((product) => {
               const q = quantities[product.id] ?? { single: 0, menu: 0 }
@@ -121,7 +121,7 @@ function BatchForm({ catalog, ctx, channel, channels, onChannelChange, existing,
                     <Stepper label={`${product.name} seul`} value={q.single} disabled={readOnly} onChange={(v) => set(product.id, 'single', v)} />
                     {price.menu_supplement_cents !== null && (
                       <span className="flex items-center gap-2">
-                        <span className="text-sm text-gold">{product.menu_label === 'Avec boisson' ? 'Avec boisson' : 'Menu'}</span>
+                        <span className="text-sm text-amount">{product.menu_label === 'Avec boisson' ? 'Avec boisson' : 'Menu'}</span>
                         <Stepper label={`${product.name} en menu`} value={q.menu} disabled={readOnly} onChange={(v) => set(product.id, 'menu', v)} />
                       </span>
                     )}

@@ -88,7 +88,7 @@ export function CategoryDialog({ data, category, onClose }: Props) {
 
         <section className="space-y-3">
           <div>
-            <h3 className="text-lg text-gold">Suppléments proposés</h3>
+            <h3 className="text-lg text-amount">Suppléments proposés</h3>
             <p className="text-sm text-muted">Suppléments payants proposés à la saisie pour les produits de cette catégorie.</p>
           </div>
           {supplements.length === 0 ? (

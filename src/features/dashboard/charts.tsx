@@ -36,7 +36,7 @@ export function DailyRevenueChart({ series }: { series: Array<{ date: string; ce
                 className="group relative flex h-full flex-1 items-end outline-none"
               >
                 {d.cents > 0 ? (
-                  <div className="w-full rounded-t bg-gold group-hover:opacity-80 group-focus:opacity-80" style={{ height: `${Math.max(pct, 1.5)}%` }} />
+                  <div className="w-full rounded-t bg-amount group-hover:opacity-80 group-focus:opacity-80" style={{ height: `${Math.max(pct, 1.5)}%` }} />
                 ) : (
                   <div className="h-0.5 w-full bg-border" />
                 )}
@@ -67,7 +67,7 @@ export function DailyRevenueChart({ series }: { series: Array<{ date: string; ce
             ))}
             <tr className="font-semibold">
               <td className="py-1">Total</td>
-              <td className="py-1 text-right text-gold">{formatEuros(total)}</td>
+              <td className="py-1 text-right text-amount">{formatEuros(total)}</td>
             </tr>
           </tbody>
         </table>
@@ -94,7 +94,7 @@ export function BarList({ items, empty = 'Aucune donnée.' }: { items: BarItem[]
             </span>
           </div>
           <div className="mt-1 h-2 rounded-full bg-bg" aria-hidden="true">
-            <div className="h-2 rounded-full bg-gold" style={{ width: `${Math.max((Math.abs(item.cents) / max) * 100, 1)}%` }} />
+            <div className="h-2 rounded-full bg-amount" style={{ width: `${Math.max((Math.abs(item.cents) / max) * 100, 1)}%` }} />
           </div>
         </li>
       ))}
