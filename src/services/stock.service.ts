@@ -94,7 +94,7 @@ export async function addStockRule(input: StockRuleInput): Promise<void> {
   unwrap(await supabase.from('stock_rules').insert({ id: crypto.randomUUID(), ...input }))
 }
 
-/** Retire une règle de correspondance (paramétrage, audité). */
+/** Retire une règle de correspondance (paramétrage). */
 export async function deleteStockRule(id: string): Promise<void> {
   unwrap(await supabase.from('stock_rules').delete().eq('id', id))
 }

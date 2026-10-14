@@ -2,10 +2,10 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import { ROUTES } from '@/app/routes'
 import { DayPicker, useServiceDate } from '@/components/DayPicker'
-import { Alert, Amount, BrushStroke, Button, Card, Dialog, Field, TextAreaField, cn } from '@/components/ui'
+import { Alert, Amount, BrushStroke, Button, Card, Field, TextAreaField, cn } from '@/components/ui'
 import { formatAmountInput, formatEuros, parseEuros } from '@/domain/money'
 import { checkValidation, reconcile, type ClosingCounts, type PaymentKind } from '@/domain/reconciliation'
-import { countsSchema, reasonSchema, type CountsForm } from '@/domain/schemas/closing'
+import { countsSchema, type CountsForm } from '@/domain/schemas/closing'
 import { pathErrors } from '@/domain/schemas/common'
 import { formatDateTime, formatLongDay } from '@/lib/dates'
 import { errorMessage } from '@/lib/errors'
@@ -100,7 +100,7 @@ function ClosingContent({ serviceDate, data, reference, previousFloatEnd, pendin
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [validationErrors, setValidationErrors] = useState<string[]>([])
   const [saved, setSaved] = useState(false)
-  const [reopening, setReopening] = useState(false)
+  const reopen = useClosingMutation(serviceDate, () => reopenDay(day!.id))
 
   const set = (key: keyof CountsForm, value: string) => {
     setSaved(false)
@@ -217,14 +217,13 @@ function ClosingContent({ serviceDate, data, reference, previousFloatEnd, pendin
           <div className="space-y-3">
             <Alert tone={status === 'locked' ? 'info' : 'success'}>
               {status === 'validated'
-                ? `Journée validée${day?.validated_at ? ` le ${formatDateTime(day.validated_at)}` : ''}. Les commandes ne sont plus modifiables : corrige par un ajustement, ou rouvre la journée.`
-                : `Journée verrouillée${day?.locked_at ? ` le ${formatDateTime(day.locked_at)}` : ''} (mois clôturé). Aucune modification possible.`}
+                ? `Journée validée${day?.validated_at ? ` le ${formatDateTime(day.validated_at)}` : ''}. Les commandes restent modifiables dans la Saisie ; rouvre la journée pour changer les comptages.`
+                : `Journée verrouillée${day?.locked_at ? ` le ${formatDateTime(day.locked_at)}` : ''} (mois clôturé). Les commandes restent modifiables dans la Saisie ; rouvre la journée pour changer les comptages.`}
             </Alert>
-            {status === 'validated' && (
-              <Button variant="secondary" onClick={() => setReopening(true)}>
-                Rouvrir la journée
-              </Button>
-            )}
+            <Button variant="secondary" disabled={reopen.isPending} onClick={() => reopen.mutate()}>
+              Rouvrir la journée
+            </Button>
+            {reopen.isError && <Alert tone="danger">{errorMessage(reopen.error)}</Alert>}
           </div>
         )}
       </Card>
@@ -236,12 +235,11 @@ function ClosingContent({ serviceDate, data, reference, previousFloatEnd, pendin
             dayId={day.id}
             adjustments={data.adjustments}
             reference={reference}
-            canAdd={status === 'validated'}
+            canAdd
           />
         </Card>
       )}
 
-      {reopening && day && <ReopenDialog serviceDate={serviceDate} dayId={day.id} onClose={() => setReopening(false)} />}
     </>
   )
 }
@@ -338,49 +336,5 @@ function DayPaymentsCard({
         Enregistrer la répartition
       </Button>
     </Card>
-  )
-}
-
-// Réouverture -----------------------------------------------------------------------------
-
-function ReopenDialog({ serviceDate, dayId, onClose }: { serviceDate: string; dayId: string; onClose: () => void }) {
-  const [reason, setReason] = useState('')
-  const [error, setError] = useState<string | undefined>()
-  const mutation = useClosingMutation(serviceDate, (r: string) => reopenDay(dayId, r))
-
-  function confirm() {
-    const parsed = reasonSchema.safeParse(reason)
-    if (!parsed.success) {
-      setError(parsed.error.issues[0]?.message)
-      return
-    }
-    mutation.mutate(parsed.data, { onSuccess: onClose })
-  }
-
-  return (
-    <Dialog
-      open
-      title="Rouvrir la journée"
-      onClose={onClose}
-      footer={
-        <>
-          <Button variant="secondary" className="flex-1" onClick={onClose}>
-            Annuler
-          </Button>
-          <Button className="flex-1" disabled={mutation.isPending} onClick={confirm}>
-            Rouvrir
-          </Button>
-        </>
-      }
-    >
-      <div className="space-y-4">
-        <p className="text-sm text-muted">
-          La journée repasse en brouillon : les commandes redeviennent modifiables. Le motif est conservé dans le journal
-          d'audit.
-        </p>
-        {mutation.isError && <Alert tone="danger">{errorMessage(mutation.error)}</Alert>}
-        <TextAreaField label="Motif (obligatoire)" value={reason} error={error} onChange={(e) => setReason(e.target.value)} />
-      </div>
-    </Dialog>
   )
 }

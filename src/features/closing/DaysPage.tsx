@@ -148,11 +148,6 @@ export function DaysPage() {
         })}
       </ul>
 
-      <p className="text-sm">
-        <Link to={ROUTES.audit} className="text-muted underline underline-offset-4 hover:text-text">
-          Consulter le journal d'audit
-        </Link>
-      </p>
 
       {confirmLock && (
         <Dialog
@@ -175,8 +170,8 @@ export function DaysPage() {
           }
         >
           <p>
-            Les {validated} journée(s) validée(s) de {formatMonth(month)} seront verrouillées. Ensuite, plus aucune
-            modification, réouverture ni ajustement ne sera possible sur ce mois.
+            Les {validated} journée(s) validée(s) de {formatMonth(month)} seront marquées « verrouillées » (mois clôturé).
+            Les commandes restent modifiables et chaque journée peut être rouverte si besoin.
           </p>
           <p className="mt-2 text-sm text-muted">À faire une fois le mois transmis à l'expert-comptable.</p>
         </Dialog>

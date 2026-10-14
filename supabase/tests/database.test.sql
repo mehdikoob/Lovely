@@ -1,5 +1,5 @@
 -- =============================================================================
--- Tests pgTAP de la base LovelyFood81 : RLS, cycle des journées, RPC, audit, vues
+-- Tests pgTAP de la base O'81 : RLS, cycle des journées, RPC, vues, achats, stock, charges
 -- =============================================================================
 -- Exécution :
 --   - en local (Docker) : npx supabase test db
@@ -135,7 +135,7 @@ declare
   t text;
 begin
   foreach t in array array['products', 'categories', 'orders', 'order_lines', 'payments', 'sales_days',
-                           'adjustments', 'audit_log', 'settings', 'profiles', 'v_day_summary'] loop
+                           'adjustments', 'settings', 'profiles', 'v_day_summary'] loop
     return next matches(tests.try_as(null, format('select * from public.%I', t)), 'permission denied',
       format('anonyme : lecture de %s refusée', t));
   end loop;
@@ -149,8 +149,6 @@ create function tests.test_03_employee_has_no_access() returns setof text langua
 begin
   return next is(tests.rows_as(tests.employee(), 'select * from public.products'), 0::bigint,
     'employé : ne voit aucun produit');
-  return next is(tests.rows_as(tests.employee(), 'select * from public.audit_log'), 0::bigint,
-    'employé : ne voit pas le journal d''audit');
   return next is(tests.rows_as(tests.employee(), 'update public.products set price_cents = 1'), 0::bigint,
     'employé : ne peut pas modifier le catalogue');
   return next is(tests.rows_as(tests.employee(), 'select * from public.profiles'), 1::bigint,
@@ -175,8 +173,6 @@ $$;
 create function tests.test_04_admin_access_and_profiles() returns setof text language plpgsql as $$
 begin
   return next ok(tests.rows_as(tests.admin(), 'select * from public.products') > 0, 'gérant : voit le catalogue');
-  return next is(tests.rows_as(tests.admin(), 'update public.audit_log set action = action'), 0::bigint,
-    'gérant : aucune politique de modification du journal d''audit');
   return next matches(
     tests.try_as(tests.admin(), format('insert into public.price_history (product_id, price_cents) values (%L, 1)', tests.crispy())),
     'row-level security', 'gérant : l''historique des prix ne s''écrit que par trigger');
@@ -200,7 +196,7 @@ $$;
 -- 2. Cycle de vie des journées
 -- =============================================================================
 
-create function tests.test_05_validated_day_is_frozen() returns setof text language plpgsql as $$
+create function tests.test_05_validated_day_keeps_orders_editable() returns setof text language plpgsql as $$
 declare
   v_order uuid := gen_random_uuid();
   v_day uuid;
@@ -215,18 +211,18 @@ begin
   return next ok((select validated_at is not null and validated_by = tests.admin() from public.sales_days where id = v_day),
     'validated_at et validated_by renseignés par la base');
 
-  return next matches(tests.simple_order('2020-01-15', gen_random_uuid()), 'saisie non modifiable',
-    'journée validée : ajout de commande refusé');
-  return next matches(tests.simple_order('2020-01-15', v_order), 'saisie non modifiable',
-    'journée validée : modification de commande refusée');
-  return next matches(tests.try_as(tests.admin(), format('delete from public.orders where id = %L', v_order)),
-    'saisie non modifiable', 'journée validée : suppression de commande refusée');
-  return next matches(
+  -- Décision du gérant (15/10/2026) : les commandes restent modifiables après validation.
+  return next is(tests.simple_order('2020-01-15', gen_random_uuid()), 'OK', 'journée validée : ajout de commande possible');
+  return next is(tests.simple_order('2020-01-15', v_order), 'OK', 'journée validée : modification de commande possible');
+  return next is(
     tests.try_as(tests.admin(), format('update public.order_lines set quantity = 2 where order_id = %L', v_order)),
-    'saisie non modifiable', 'journée validée : modification de ligne refusée');
+    'OK', 'journée validée : modification de ligne possible');
+  return next is(tests.try_as(tests.admin(), format('delete from public.orders where id = %L', v_order)),
+    'OK', 'journée validée : suppression de commande possible');
+
   return next matches(
     tests.try_as(tests.admin(), format('update public.sales_days set cash_counted_cents = 1 where id = %L', v_day)),
-    'corriger par une ligne d''ajustement', 'journée validée : comptages figés');
+    'rouvrir la journée', 'journée validée : comptages figés tant qu''elle n''est pas rouverte');
   return next matches(
     tests.try_as(tests.admin(), format('update public.sales_days set status = %L where id = %L', 'draft', v_day)),
     'reopen_day', 'journée validée : retour en brouillon direct refusé');
@@ -263,17 +259,15 @@ begin
   v_day := tests.day_id('2020-01-15');
   perform tests.try_as(tests.admin(), format('update public.sales_days set status = %L where id = %L', 'validated', v_day));
 
-  return next matches(tests.try_as(tests.admin(), format('select public.reopen_day(%L, %L)', v_day, '')),
-    'Motif de réouverture obligatoire', 'réouverture sans motif refusée');
-  return next is(tests.try_as(tests.admin(), format('select public.reopen_day(%L, %L)', v_day, 'Oubli d''une commande')),
-    'OK', 'réouverture avec motif');
+  return next is(tests.try_as(tests.admin(), format('select public.reopen_day(%L)', v_day)),
+    'OK', 'réouverture en un clic, sans motif');
   return next is((select status::text from public.sales_days where id = v_day), 'draft', 'la journée repasse en brouillon');
   return next ok((select validated_at is null from public.sales_days where id = v_day), 'validated_at effacé');
   return next is(
-    (select count(*)::int from public.audit_log
-      where action = 'reopen_day' and row_id = v_day::text and reason = 'Oubli d''une commande' and actor_id = tests.admin()),
-    1, 'réouverture tracée dans l''audit avec motif et auteur');
-  return next is(tests.simple_order('2020-01-15', gen_random_uuid()), 'OK', 'saisie de nouveau possible');
+    tests.try_as(tests.admin(), format('update public.sales_days set cash_counted_cents = 700 where id = %L', v_day)),
+    'OK', 'comptages de nouveau modifiables');
+  return next matches(tests.try_as(tests.admin(), format('select public.reopen_day(%L)', v_day)),
+    'déjà en brouillon', 'une journée en brouillon ne se rouvre pas');
 end;
 $$;
 
@@ -294,23 +288,24 @@ begin
   perform tests.try_as(tests.admin(), format('update public.sales_days set status = %L where id = %L', 'validated', v_day));
   return next is(tests.try_as(tests.admin(), 'select public.lock_month(2020, 1)'), 'OK', 'verrouillage du mois terminé');
   return next is((select status::text from public.sales_days where id = v_day), 'locked', 'la journée est verrouillée');
-  return next is(
-    (select count(*)::int from public.audit_log where action = 'lock_month' and row_id = '2020-01'), 1,
-    'verrouillage tracé dans l''audit');
 
-  return next matches(tests.try_as(tests.admin(), format('select public.reopen_day(%L, %L)', v_day, 'Test')),
-    'non validée', 'journée verrouillée : réouverture refusée');
-  return next matches(
+  -- Verrouillage = repère « mois clôturé » : la saisie reste modifiable.
+  return next is(tests.simple_order('2020-01-15', gen_random_uuid()), 'OK', 'journée verrouillée : commandes toujours modifiables');
+  return next is(
     tests.try_as(tests.admin(), format(
       'insert into public.adjustments (sales_day_id, kind, amount_cents, amount_ht_cents, amount_vat_cents, reason) values (%L, %L, 100, 100, 0, %L)',
       v_day, 'sale', 'Test')),
-    'verrouillée', 'journée verrouillée : ajustement refusé');
-  return next matches(
+    'OK', 'journée verrouillée : ajustement possible');
+  return next is(
     tests.try_as(tests.admin(), $q$insert into public.sales_days (service_date) values ('2020-01-20')$q$),
-    'est verrouillé', 'mois verrouillé : nouvelle journée refusée');
+    'OK', 'mois verrouillé : une nouvelle journée peut être ajoutée');
   return next matches(
     tests.try_as(tests.admin(), format('update public.sales_days set closing_comment = %L where id = %L', 'x', v_day)),
-    'aucune modification possible', 'journée verrouillée : aucune modification');
+    'rouvrir la journée', 'journée verrouillée : comptages figés tant qu''elle n''est pas rouverte');
+  return next is(tests.try_as(tests.admin(), format('select public.reopen_day(%L)', v_day)), 'OK',
+    'une journée verrouillée peut être rouverte');
+  return next ok((select status = 'draft' and locked_at is null from public.sales_days where id = v_day),
+    'elle repasse en brouillon');
 end;
 $$;
 
@@ -434,38 +429,24 @@ begin
     'les paiements des commandes ne sont pas touchés');
 
   perform tests.try_as(tests.admin(), format('update public.sales_days set status = %L where id = %L', 'validated', v_day));
-  return next matches(
+  return next is(
     tests.try_as(tests.admin(), format('select public.set_day_payments(%L, %L)', '2020-01-15', '[]')),
-    'saisie non modifiable', 'journée validée : répartition figée');
+    'OK', 'journée validée : répartition toujours modifiable');
 end;
 $$;
 
 -- =============================================================================
--- 5. Historique des prix, audit, vues
+-- 5. Historique des prix, vues
 -- =============================================================================
 
-create function tests.test_12_price_history_and_audit() returns setof text language plpgsql as $$
+create function tests.test_12_price_history() returns setof text language plpgsql as $$
 declare
   v_before int := (select count(*) from public.price_history where product_id = tests.crispy());
 begin
   perform tests.try_as(tests.admin(), format('update public.products set price_cents = price_cents + 50 where id = %L', tests.crispy()));
   return next is((select count(*)::int from public.price_history where product_id = tests.crispy()), v_before + 1,
     'un changement de prix crée une entrée d''historique');
-  return next ok(
-    exists (select 1 from public.audit_log
-      where table_name = 'products' and row_id = tests.crispy()::text and action = 'update'
-        and actor_id = tests.admin() and (after ->> 'price_cents')::int = (before ->> 'price_cents')::int + 50),
-    'la modification est auditée (auteur, avant, après)');
-
-  perform tests.try_as(tests.admin(), format('update public.products set name = name where id = %L', tests.crispy()));
-  return next is(
-    (select count(*)::int from public.audit_log where table_name = 'products' and row_id = tests.crispy()::text and actor_id = tests.admin()),
-    1, 'une mise à jour sans changement n''est pas auditée');
-
-  return next throws_ok('update public.audit_log set action = action', 'P0001', null,
-    'journal d''audit : modification impossible, même pour le propriétaire de la base');
-  return next throws_ok('delete from public.audit_log', 'P0001', null,
-    'journal d''audit : suppression impossible, même pour le propriétaire de la base');
+  return next hasnt_table('public', 'audit_log', 'plus de journal d''audit (décision du gérant)');
   return next throws_ok('delete from public.settings', 'P0001', null, 'la ligne de paramètres ne peut pas être supprimée');
 end;
 $$;
@@ -527,8 +508,6 @@ begin
     'employé : ne voit aucun achat');
   return next matches(tests.try_as(null, 'select * from public.purchases'), 'permission denied',
     'anonyme : lecture des achats refusée');
-  return next ok(exists(select 1 from public.audit_log where table_name = 'purchases' and row_id = v_id::text),
-    'les achats sont audités');
 end;
 $$;
 
@@ -606,8 +585,6 @@ begin
     'OK', 'gérant : crée une charge mensuelle');
   return next is(tests.rows_as(tests.admin(), format('update public.charges set amount_cents = 160000, end_date = %L where id = %L', '2020-06-30', v_id)),
     1::bigint, 'gérant : modifie une charge');
-  return next ok(exists(select 1 from public.audit_log where table_name = 'charges' and row_id = v_id::text and action = 'update'),
-    'les modifications de charges sont auditées');
   return next matches(
     tests.try_as(tests.admin(), $q$insert into public.charges (label, category, amount_cents, start_date) values ('X', 'Autre', 0, '2020-01-01')$q$),
     'check constraint', 'montant nul refusé');
@@ -621,8 +598,6 @@ begin
   return next matches(tests.try_as(null, 'select * from public.charges'), 'permission denied', 'anonyme : charges refusées');
   return next is(tests.rows_as(tests.admin(), format('delete from public.charges where id = %L', v_id)),
     1::bigint, 'gérant : supprime une charge');
-  return next ok(exists(select 1 from public.audit_log where table_name = 'charges' and row_id = v_id::text and action = 'delete'),
-    'la suppression reste tracée dans le journal d''audit');
 end;
 $$;
 

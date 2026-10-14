@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { ROUTES } from '@/app/routes'
-import { DAY_STATUS, DayPicker, useServiceDate } from '@/components/DayPicker'
+import { DayPicker, useServiceDate } from '@/components/DayPicker'
 import { Alert, Amount, BrushStroke, Button, Card, Segmented, cn } from '@/components/ui'
 import { summarizeOrder, type OrderPayload } from '@/domain/order'
 import type { DayOrderView } from '@/domain/sync'
@@ -33,7 +33,6 @@ export function EntryPage() {
   const [search, setSearch] = useState('')
   const pricing = usePricing(serviceDate)
   const { dayQuery, day, orders, outbox } = useDayView(serviceDate)
-  const readOnly = day !== null && day.status !== 'draft'
 
   const defaultMethod = pricing.reference?.paymentMethods.find((m) => m.is_default && m.active)?.id ?? null
   const [editorState, setEditor] = useState<EditorState | null>(null)
@@ -119,7 +118,6 @@ export function EntryPage() {
   const orderCount = orders.filter((o) => o.order.entry_mode === 'order' && o.order.status !== 'cancelled').length
   const pendingCount = outbox.ops.filter((o) => o.state === 'pending').length
   const rejectedCount = outbox.ops.filter((o) => o.state === 'rejected').length
-  const status = DAY_STATUS[day?.status ?? 'draft']!
 
   if (pricing.error) return <Alert tone="danger">{errorMessage(pricing.error)}</Alert>
   if (pricing.isPending || !pricing.ctx || !pricing.catalog || !pricing.reference) {
@@ -157,12 +155,6 @@ export function EntryPage() {
         </div>
       </Card>
 
-      {readOnly && (
-        <Alert tone="info">
-          Journée {status.label.toLowerCase()} : la saisie est en lecture seule. Les corrections se font par ajustement
-          lors de la clôture.
-        </Alert>
-      )}
       {dayQuery.isError && <Alert tone="danger">{errorMessage(dayQuery.error)}</Alert>}
 
       <Segmented
@@ -184,7 +176,7 @@ export function EntryPage() {
             ctx={pricing.ctx}
             orders={orders}
             channels={['direct']}
-            readOnly={readOnly}
+            readOnly={false}
             onSave={saveBatch}
           />
         )
@@ -200,7 +192,7 @@ export function EntryPage() {
           />
           <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,1fr)_26rem]">
             <div className="min-w-0 space-y-3">
-              {!readOnly && lastOrder && (!editor || editor.lines.length === 0) && (
+              {lastOrder && (!editor || editor.lines.length === 0) && (
                 <Button variant="secondary" size="md" onClick={() => onDuplicate(lastOrder)}>
                   Dupliquer la dernière commande
                 </Button>
@@ -209,7 +201,7 @@ export function EntryPage() {
                 catalog={pricing.catalog}
                 search={search}
                 offers={pricing.runningOffers}
-                disabled={readOnly || !editor}
+                disabled={!editor}
                 onPickProduct={(p) => updateEditor((s) => addProduct(s, p, ctx, newId))}
                 onPickOffer={(o) => updateEditor((s) => addOffer(s, o, ctx, newId))}
               />
@@ -224,7 +216,7 @@ export function EntryPage() {
                     ctx={pricing.ctx}
                     catalog={pricing.catalog}
                     reference={pricing.reference}
-                    readOnly={readOnly}
+                    readOnly={false}
                     saving={false}
                     error={saveError}
                     onSave={() => void saveOrder()}
@@ -246,7 +238,7 @@ export function EntryPage() {
         ) : (
           <DayOrdersList
             orders={orders}
-            readOnly={readOnly}
+            readOnly={false}
             editingId={editor?.isExisting ? editor.orderId : null}
             onEdit={onEdit}
             onDuplicate={onDuplicate}

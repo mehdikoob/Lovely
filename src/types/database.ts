@@ -91,42 +91,6 @@ export type Database = {
           },
         ]
       }
-      audit_log: {
-        Row: {
-          action: string
-          actor_id: string | null
-          after: Json | null
-          at: string
-          before: Json | null
-          id: number
-          reason: string | null
-          row_id: string | null
-          table_name: string
-        }
-        Insert: {
-          action: string
-          actor_id?: string | null
-          after?: Json | null
-          at?: string
-          before?: Json | null
-          id?: never
-          reason?: string | null
-          row_id?: string | null
-          table_name: string
-        }
-        Update: {
-          action?: string
-          actor_id?: string | null
-          after?: Json | null
-          at?: string
-          before?: Json | null
-          id?: never
-          reason?: string | null
-          row_id?: string | null
-          table_name?: string
-        }
-        Relationships: []
-      }
       categories: {
         Row: {
           active: boolean
@@ -1461,7 +1425,7 @@ export type Database = {
         Returns: string
       }
       reopen_day: {
-        Args: { p_day_id: string; p_reason: string }
+        Args: { p_day_id: string; p_reason?: string }
         Returns: {
           card_terminal_cents: number | null
           cash_counted_cents: number | null

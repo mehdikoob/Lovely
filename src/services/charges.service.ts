@@ -27,7 +27,7 @@ export async function saveCharge({ id, isNew, ...fields }: ChargeInput): Promise
   else unwrap(await supabase.from('charges').update(fields).eq('id', id))
 }
 
-/** Suppression demandée explicitement par le gérant (confirmée à l'écran, tracée par l'audit). */
+/** Suppression demandée explicitement par le gérant (confirmée à l'écran). */
 export async function deleteCharge(id: string): Promise<void> {
   unwrap(await supabase.from('charges').delete().eq('id', id))
 }

@@ -92,8 +92,9 @@ export async function validateDay(dayId: string, counts: CountsUpdate): Promise<
   unwrap(await supabase.from('sales_days').update({ ...counts, status: 'validated' }).eq('id', dayId))
 }
 
-export async function reopenDay(dayId: string, reason: string): Promise<void> {
-  unwrap(await supabase.rpc('reopen_day', { p_day_id: dayId, p_reason: reason }))
+/** Repasse une journée validée ou verrouillée en brouillon (comptages de nouveau modifiables). */
+export async function reopenDay(dayId: string): Promise<void> {
+  unwrap(await supabase.rpc('reopen_day', { p_day_id: dayId }))
 }
 
 export type AdjustmentInput = {

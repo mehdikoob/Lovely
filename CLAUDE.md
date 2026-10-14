@@ -45,13 +45,13 @@ Le gérant n'utilise ni Uber Eats ni Deliveroo (décision du 14/10/2026) : page 
 ## Base de données (Supabase)
 - Migrations dans `supabase/migrations/`, nommées `<version>_<nom>.sql` ; la version doit correspondre à celle enregistrée sur le projet distant (`list_migrations`). Ne jamais modifier une migration déjà appliquée : en créer une nouvelle.
 - `supabase/seed.sql` : catalogue initial, idempotent (ignoré si des catégories existent). Mises à jour de catalogue appliquées en production ensuite : `supabase/catalog/*.sql` (scripts de données datés, à exécuter une seule fois). Catalogue actuel = seed + `20261014_menu_affiches.sql` + `20261015_offre_express_onglets.sql` (catégorie Offre : Express 5 €, 6 €, 8 € ; ordre des onglets) + `20261015_affiches_offres_desserts_box.sql` (Express 3 € et 4 €, desserts Tira / Tarte Daim, Box sans Bries et Spicy ×3 seulement, supplément Fromage, Salades 2 Chicken et Crazy).
-- `supabase/tests/database.test.sql` : tests pgTAP (RLS et droits, cycle des journées, réouverture, verrouillage mensuel, ajustements, `save_order`, `set_day_payments`, historique des prix, audit, vues). Style xUnit (`tests.test_*` + `runtests`), chaque test dans un point de sauvegarde, `ROLLBACK` final : exécutable sans risque sur le projet distant (SQL editor / MCP) ou en local (`npm run test:db`). Les fixtures utilisent janvier 2020. Tout changement de règle en base doit être accompagné d'un test ici.
-- Fonctions techniques dans le schéma `private` (non exposé par l'API). RPC exposées : `save_order`, `set_day_payments`, `reopen_day(day_id, reason)` et `lock_month(year, month)`.
-- Cycle d'une journée : `draft → validated → locked`. Réouverture d'une journée validée uniquement via `reopen_day` ; verrouillage par mois entier via `lock_month`. Commandes, lignes et paiements ne sont modifiables qu'en `draft` ; ensuite, on corrige par `adjustments` (ajout seul).
+- `supabase/tests/database.test.sql` : tests pgTAP (RLS et droits, cycle des journées, réouverture, verrouillage mensuel, ajustements, `save_order`, `set_day_payments`, historique des prix, vues, achats, stock, charges). Style xUnit (`tests.test_*` + `runtests`), chaque test dans un point de sauvegarde, `ROLLBACK` final : exécutable sans risque sur le projet distant (SQL editor / MCP) ou en local (`npm run test:db`). Les fixtures utilisent janvier 2020. Tout changement de règle en base doit être accompagné d'un test ici.
+- Fonctions techniques dans le schéma `private` (non exposé par l'API). RPC exposées : `save_order`, `set_day_payments`, `reopen_day(day_id)` (motif facultatif, ignoré) et `lock_month(year, month)`.
+- Cycle d'une journée : `draft → validated → locked`, **simples repères** (décision du gérant, 15/10/2026). Commandes, lignes, paiements et lots restent **toujours modifiables**, quel que soit le statut (`private.assert_day_editable` ne bloque plus). Seuls les comptages de clôture d'une journée validée ou verrouillée sont figés jusqu'à sa réouverture en un clic (`reopen_day`, depuis « validée » ou « verrouillée »). Verrouillage par mois entier via `lock_month` (mois terminé, sans brouillon). Une journée peut être ajoutée dans un mois verrouillé. Les ajustements (ajout seul) restent possibles à tout moment.
 - Le premier compte créé devient `admin`, les suivants `employee` (aucun accès en V1).
 - Vues `v_day_summary`, `v_day_payments`, `v_vat_by_rate`, `v_product_sales`, `v_order_sales` : elles font uniquement des sommes (`security_invoker`).
 - Tables `stock_items`, `stock_rules`, `stock_movements` : voir « Stock ». Table `charges` : voir « Charges ».
-- Table `purchases` (achats) : lecture, ajout et correction par le gérant ; jamais de suppression (pas de politique RLS + trigger `private.guard_purchases`), on annule via `cancelled_at`. Auditée.
+- Table `purchases` (achats) : lecture, ajout et correction par le gérant ; jamais de suppression (pas de politique RLS + trigger `private.guard_purchases`), on annule via `cancelled_at`.
 
 ## Authentification
 - Supabase Auth, e-mail + mot de passe. Pas d'inscription dans l'app : le compte gérant se crée dans le tableau de bord Supabase, et les inscriptions y sont désactivées.
@@ -75,11 +75,11 @@ Le gérant n'utilise ni Uber Eats ni Deliveroo (décision du 14/10/2026) : page 
 - Saisie par lot : une commande `entry_mode = batch` par canal et par journée, sans paiement (répartition à la clôture).
 - Les lignes portent un instantané (nom, prix, supplément menu, taux) ; changer de mode de vente recalcule prix et taux des lignes produits.
 
-## Clôture, journées, paramètres, audit
+## Clôture, journées, paramètres
 - `/cloture?date=` : comptages, rapprochement en direct (`src/domain/reconciliation.ts` : théorique par moyen, écarts, seuil, conditions de validation), répartition des paiements des lots (RPC `set_day_payments`), validation, réouverture (`reopen_day`), ajustements (ajout seul, ventilation HT/TVA via `splitTtc`).
 - `/journees?mois=` : vue mensuelle (statuts, CA, pire écart) et verrouillage du mois (`lock_month`, mois terminé et sans brouillon).
 - `/parametres` : seuil d'écart, fond de caisse, moyens de paiement (défaut unique).
-- `/journal` : journal d'audit en lecture seule, mis en forme par `features/audit/auditFormat.ts`.
+- Plus de journal d'audit (décision du gérant, 15/10/2026) : table `audit_log`, triggers `*_audit` et page `/journal` supprimés, historique effacé. Ne pas les réintroduire sans demande. L'historique des prix (`price_history`) reste.
 - La file `outbox.ts` n'envoie qu'un lot à la fois (`flushOutbox` renvoie l'envoi en cours) et refait des passes pour les commandes ajoutées pendant l'envoi.
 
 ## Achats (`/achats?mois=`)
@@ -93,7 +93,7 @@ Le gérant n'utilise ni Uber Eats ni Deliveroo (décision du 14/10/2026) : page 
 
 ## Charges (`/charges?p=jour|semaine|mois|annee|periode&d=&du=&au=`)
 - Dépenses générales hors marchandises, séparées des Achats dans l'interface, réunies dans les calculs. Entrée de menu avec icône (`components/ui/ChargesIcon`).
-- Table `charges` : libellé, catégorie (texte libre, suggestions `DEFAULT_CHARGE_CATEGORIES`), montant (vide = ligne à renseigner, non comptée), périodicité `once` / `monthly` / `yearly`, date de départ, date de fin facultative, commentaire. Création, modification et suppression par le gérant (suppression confirmée à l'écran, tracée par l'audit).
+- Table `charges` : libellé, catégorie (texte libre, suggestions `DEFAULT_CHARGE_CATEGORIES`), montant (vide = ligne à renseigner, non comptée), périodicité `once` / `monthly` / `yearly`, date de départ, date de fin facultative, commentaire. Création, modification et suppression par le gérant (suppression confirmée à l'écran).
 - Échéances (`src/domain/charges.ts`) : ponctuelle à sa date ; mensuelle au même jour chaque mois (ramené au dernier jour des mois courts) ; annuelle au même jour chaque année ; jusqu'à `end_date`. Le loyer de 1 500 €/mois compte 1 500 € dans chaque mois concerné.
 - Périodes arrêtées à aujourd'hui comme le tableau de bord (`resolveChargesPeriod`, année incluse).
 - Résultat (`periodFinance` / `financialSummary`) : Dépenses totales = Achats + Charges ; Résultat = Ventes − (Achats + Charges) ; taux = Résultat ÷ Ventes × 100. Ventes = `revenueTtc` (même définition que le CA du tableau de bord). Affiché dans Charges et dans le Tableau de bord (`features/charges/FinanceSummary`).

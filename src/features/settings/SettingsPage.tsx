@@ -1,7 +1,5 @@
 import { useState } from 'react'
-import { Link } from 'react-router'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { ROUTES } from '@/app/routes'
 import { Alert, Badge, BrushStroke, Button, Card, Field, SelectField, Switch } from '@/components/ui'
 import { nextSortOrder } from '@/domain/catalog'
 import { formatAmountInput } from '@/domain/money'
@@ -52,11 +50,6 @@ export function SettingsPage() {
             <h2 className="text-2xl">Système</h2>
             <SupabaseStatus />
           </Card>
-          <p className="text-sm">
-            <Link to={ROUTES.audit} className="text-muted underline underline-offset-4 hover:text-text">
-              Journal d'audit
-            </Link>
-          </p>
         </>
       )}
     </div>

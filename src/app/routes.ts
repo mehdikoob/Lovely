@@ -10,7 +10,6 @@ export const ROUTES = {
   exports: '/exports',
   catalog: '/catalogue',
   settings: '/parametres',
-  audit: '/journal',
   login: '/connexion',
   forgotPassword: '/mot-de-passe-oublie',
   resetPassword: '/nouveau-mot-de-passe',

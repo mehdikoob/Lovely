@@ -58,10 +58,6 @@ export const router = createBrowserRouter([
             path: ROUTES.settings,
             lazy: async () => ({ Component: (await import('@/features/settings/SettingsPage')).SettingsPage }),
           },
-          {
-            path: ROUTES.audit,
-            lazy: async () => ({ Component: (await import('@/features/audit/AuditPage')).AuditPage }),
-          },
           { path: '*', element: <NotFoundPage /> },
         ],
       },
