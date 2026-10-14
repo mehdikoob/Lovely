@@ -9,15 +9,16 @@ const OFFERS_TAB = '__offers__'
 
 type Props = {
   catalog: CatalogData
+  /** Recherche saisie dans la barre pleine largeur au-dessus de la grille (EntryPage). */
+  search: string
   offers: readonly Offer[]
   disabled?: boolean
   onPickProduct: (product: Product) => void
   onPickOffer: (offer: Offer) => void
 }
 
-/** Grille de saisie : catégories, recherche rapide, gros boutons produits. */
-export function ProductPicker({ catalog, offers, disabled, onPickProduct, onPickOffer }: Props) {
-  const [search, setSearch] = useState('')
+/** Grille de saisie : onglets de catégories (ou résultats de recherche) et gros boutons produits. */
+export function ProductPicker({ catalog, search, offers, disabled, onPickProduct, onPickOffer }: Props) {
 
   const sections = useMemo(() => {
     const sellable = catalog.products.filter((p) => p.active && p.kind !== 'supplement')
@@ -47,15 +48,6 @@ export function ProductPicker({ catalog, offers, disabled, onPickProduct, onPick
 
   return (
     <div className="space-y-3">
-      <input
-        type="search"
-        placeholder="Rechercher…"
-        aria-label="Rechercher un produit"
-        value={search}
-        onChange={(e) => setSearch(e.target.value)}
-        className="block w-full min-h-touch rounded-card border border-border bg-bg px-4 text-lg focus:outline-none focus:ring-2 focus:ring-primary"
-      />
-
       {!searching && (
         <div role="tablist" aria-label="Catégories" className="space-y-1.5">
           {rows.map((row, i) => (

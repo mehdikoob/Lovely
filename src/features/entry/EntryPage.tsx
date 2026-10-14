@@ -30,6 +30,7 @@ export function EntryPage() {
   const [serviceDate, setDate] = useServiceDate()
 
   const [mode, setMode] = useState<'order' | 'batch'>('order')
+  const [search, setSearch] = useState('')
   const pricing = usePricing(serviceDate)
   const { dayQuery, day, orders, outbox } = useDayView(serviceDate)
   const readOnly = day !== null && day.status !== 'draft'
@@ -188,41 +189,52 @@ export function EntryPage() {
           />
         )
       ) : (
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,1fr)_26rem]">
-          <div className="min-w-0 space-y-3">
-            {!readOnly && lastOrder && (!editor || editor.lines.length === 0) && (
-              <Button variant="secondary" size="md" onClick={() => onDuplicate(lastOrder)}>
-                Dupliquer la dernière commande
-              </Button>
-            )}
-            <ProductPicker
-              catalog={pricing.catalog}
-              offers={pricing.runningOffers}
-              disabled={readOnly || !editor}
-              onPickProduct={(p) => updateEditor((s) => addProduct(s, p, ctx, newId))}
-              onPickOffer={(o) => updateEditor((s) => addOffer(s, o, ctx, newId))}
-            />
-          </div>
-
-          <div ref={editorRef} className="scroll-mt-4 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:self-start lg:overflow-y-auto">
-            <Card className="p-4">
-              {editor ? (
-                <OrderEditor
-                  state={editor}
-                  onChange={updateEditor}
-                  ctx={pricing.ctx}
-                  catalog={pricing.catalog}
-                  reference={pricing.reference}
-                  readOnly={readOnly}
-                  saving={false}
-                  error={saveError}
-                  onSave={() => void saveOrder()}
-                  onReset={resetEditor}
-                />
-              ) : (
-                <p className="text-muted">Chargement…</p>
+        <div className="space-y-3">
+          <input
+            type="search"
+            placeholder="Rechercher un produit…"
+            aria-label="Rechercher un produit"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="block w-full min-h-touch rounded-card border border-border bg-bg px-4 text-lg focus:outline-none focus:ring-2 focus:ring-primary"
+          />
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,1fr)_26rem]">
+            <div className="min-w-0 space-y-3">
+              {!readOnly && lastOrder && (!editor || editor.lines.length === 0) && (
+                <Button variant="secondary" size="md" onClick={() => onDuplicate(lastOrder)}>
+                  Dupliquer la dernière commande
+                </Button>
               )}
-            </Card>
+              <ProductPicker
+                catalog={pricing.catalog}
+                search={search}
+                offers={pricing.runningOffers}
+                disabled={readOnly || !editor}
+                onPickProduct={(p) => updateEditor((s) => addProduct(s, p, ctx, newId))}
+                onPickOffer={(o) => updateEditor((s) => addOffer(s, o, ctx, newId))}
+              />
+            </div>
+
+            <div ref={editorRef} className="scroll-mt-4 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:self-start lg:overflow-y-auto">
+              <Card className="p-4">
+                {editor ? (
+                  <OrderEditor
+                    state={editor}
+                    onChange={updateEditor}
+                    ctx={pricing.ctx}
+                    catalog={pricing.catalog}
+                    reference={pricing.reference}
+                    readOnly={readOnly}
+                    saving={false}
+                    error={saveError}
+                    onSave={() => void saveOrder()}
+                    onReset={resetEditor}
+                  />
+                ) : (
+                  <p className="text-muted">Chargement…</p>
+                )}
+              </Card>
+            </div>
           </div>
         </div>
       )}
