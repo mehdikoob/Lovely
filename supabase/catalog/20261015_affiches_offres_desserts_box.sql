@@ -1,12 +1,19 @@
 -- Script de données appliqué une fois en production (affiches du gérant, 15/10/2026). Ne supprime rien :
 -- ce qui n'est plus à la carte est désactivé. Idempotent.
 
--- Offres : Express 3 € et 4 € (en plus de 5, 6 et 8 €). Pas de règle de stock tant que le gérant ne l'a pas précisée.
+-- Offres : Express 3 € et 4 € (en plus de 5, 6 et 8 €), 1 canette chacun comme les autres Express.
 insert into public.products (category_id, name, kind, price_cents, sort_order)
 select c.id, e.name, 'item', e.price_cents, e.sort_order
 from (values ('Express 3 €', 300, 1), ('Express 4 €', 400, 2)) as e (name, price_cents, sort_order)
 join public.categories c on c.name = 'Offre'
 where not exists (select 1 from public.products p where p.name = e.name);
+
+insert into public.stock_rules (stock_item_id, product_id, applies_to, units)
+select i.id, p.id, 'all', 1
+from public.stock_items i
+join public.products p on p.name in ('Express 3 €', 'Express 4 €')
+where i.name = 'Canettes'
+on conflict do nothing;
 
 update public.products p set sort_order = o.sort_order
 from (values ('Express 3 €', 1), ('Express 4 €', 2), ('Express 5 €', 3), ('Express 6 €', 4), ('Express 8 €', 5)) as o (name, sort_order)
