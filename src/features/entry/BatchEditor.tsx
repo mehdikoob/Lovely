@@ -114,7 +114,7 @@ function BatchForm({ catalog, ctx, channel, channels, onChannelChange, existing,
               return (
                 <li key={product.id} className="flex flex-wrap items-center justify-between gap-3 p-3">
                   <span className="min-w-0">
-                    <span className="block font-medium">{product.name}</span>
+                    <span className="block font-display text-lg uppercase tracking-wide">{product.name}</span>
                     <span className="tabular text-sm text-muted">{formatEuros(price.price_cents)}</span>
                   </span>
                   <span className="flex flex-wrap items-center gap-4">

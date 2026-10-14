@@ -10,17 +10,17 @@
   --color-*: initial;
 
   --color-bg: #ffffff;          /* fond de page, champs de saisie */
-  --color-card: #fdfbf7;        /* cartes, panneaux (blanc chaud) */
-  --color-card-hover: #f6f1e9;
-  --color-border: #ece7df;      /* bordures discrètes */
+  --color-card: #f7f3ec;        /* cartes, panneaux : écru très clair, chaud sans tirer vers le jaune */
+  --color-card-hover: #efe9df;
+  --color-border: #e6dfd3;      /* bordures discrètes */
   --color-primary: #e01f5a;     /* actions, sélection, alertes */
   --color-primary-hover: #c8195a;
   --color-on-primary: #ffffff;  /* texte et icônes posés sur le framboise */
   --color-primary-soft: #fde8ee;     /* puces et états doux (menu, brouillon) */
   --color-on-primary-soft: #b8164f;  /* texte posé sur primary-soft */
   --color-amount: #c8195a;      /* montants, totaux, KPI */
-  --color-text: #0d0e10;        /* texte principal */
-  --color-muted: #6e7272;       /* texte secondaire */
+  --color-text: #221a1e;        /* texte principal : quasi-noir, gris rosé très foncé (contraste) */
+  --color-muted: #656969;       /* texte secondaire */
   --color-success: #2e7d46;     /* statut OK (validée, connecté) */
   --color-transparent: transparent;
   --color-current: currentColor;

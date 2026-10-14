@@ -79,10 +79,10 @@ export function ProductPicker({ catalog, offers, disabled, onPickProduct, onPick
             type="button"
             disabled={disabled}
             onClick={() => onPickProduct(product)}
-            className="flex min-h-20 flex-col justify-between gap-1 rounded-card border border-border bg-card p-3 text-left hover:bg-card-hover active:scale-[0.98] disabled:opacity-40"
+            className="flex min-h-24 flex-col justify-start gap-1 rounded-card border border-border bg-card p-3 text-left hover:bg-card-hover active:scale-[0.98] disabled:opacity-40"
           >
-            <span className="font-semibold leading-tight">{product.name}</span>
-            <span className="tabular font-semibold text-amount">{formatEuros(product.price_cents)}</span>
+            <span className="font-display text-xl uppercase leading-tight tracking-wide">{product.name}</span>
+            <span className="tabular text-base font-semibold text-amount">{formatEuros(product.price_cents)}</span>
           </button>
         ))}
         {visibleOffers.map((offer) => (
@@ -91,10 +91,10 @@ export function ProductPicker({ catalog, offers, disabled, onPickProduct, onPick
             type="button"
             disabled={disabled}
             onClick={() => onPickOffer(offer)}
-            className="flex min-h-20 flex-col justify-between gap-1 rounded-card border border-primary/40 bg-primary-soft p-3 text-left hover:border-primary active:scale-[0.98] disabled:opacity-40"
+            className="flex min-h-24 flex-col justify-start gap-1 rounded-card border border-primary/40 bg-primary-soft p-3 text-left hover:border-primary active:scale-[0.98] disabled:opacity-40"
           >
-            <span className="font-semibold leading-tight">{offer.name}</span>
-            <span className="tabular font-semibold text-amount">{formatEuros(offer.price_cents)}</span>
+            <span className="font-display text-xl uppercase leading-tight tracking-wide">{offer.name}</span>
+            <span className="tabular text-base font-semibold text-amount">{formatEuros(offer.price_cents)}</span>
           </button>
         ))}
         {visibleProducts.length === 0 && visibleOffers.length === 0 && (
