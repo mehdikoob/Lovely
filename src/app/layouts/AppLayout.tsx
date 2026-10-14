@@ -30,7 +30,7 @@ export function AppLayout() {
       <div className="border-b border-border bg-card shadow-card">
         <div className="mx-auto max-w-6xl px-4">
           <header className="flex items-center justify-between gap-3 py-3">
-            <Logo className="h-11" />
+            <Logo className="h-10" />
             <div className="flex min-w-0 items-center gap-2">
               <span className="hidden truncate text-sm text-muted sm:inline">{name}</span>
               <Button variant="secondary" size="md" onClick={() => void signOut()}>

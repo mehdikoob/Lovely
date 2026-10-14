@@ -8,7 +8,7 @@ export function AuthLayout({ title, children }: { title: string; children: React
       <div className="w-full max-w-md space-y-8">
         <div className="relative flex justify-center">
           <BrushStroke className="left-1/2 top-1/2 h-20 w-[120%] -translate-x-1/2 -translate-y-1/2" />
-          <Logo className="relative h-28" />
+          <Logo className="relative h-24" />
         </div>
         <Card className="space-y-6 p-6">
           <h1 className="text-3xl">{title}</h1>

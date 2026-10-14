@@ -1,6 +1,7 @@
-# CLAUDE.md — LovelyFood81
+# CLAUDE.md — O'81 (ex-LovelyFood81)
 
 Outil de suivi des ventes et de rapprochement de trésorerie pour un fast-food (auto-entreprise, un seul utilisateur : le gérant).
+Le restaurant s'appelle **O'81** depuis le 14/10/2026 (anciennement LovelyFood81). Les noms techniques existants (projet Vercel `lovelyfood81`, dépôt, bases IndexedDB `lovelyfood81*`) restent inchangés : les renommer ferait perdre les saisies en attente.
 **Ce n'est pas une caisse enregistreuse** : pas d'encaissement en temps réel. Ne jamais le présenter ou le nommer comme tel.
 
 Références : `Spec.md` (spec d'origine), `PLAN.md` (décisions validées, schéma, phases). En cas de conflit, PLAN.md prime.
@@ -93,7 +94,7 @@ npx supabase migration new <nom>   # nouvelle migration SQL
 ## Direction artistique
 Variante claire « crème & rouge » (choisie par le gérant le 14/10/2026, remplace le thème sombre de la spec §13 ; maquettes : https://claude.ai/artifact/DGUDmZsM5FmpotdDGhbeYN).
 Fond `bg` #F6F3EE (crème), cartes et bandeau `card` #FFFFFF, bordures `border` #E4DED4, actions `primary` #C41E17 avec texte `on-primary` blanc, montants/KPI `gold` #8A6100 (or foncé, lisible sur clair), texte `text` #1C1915, secondaire `muted` #6B645B, ombre légère `shadow-card`.
-Titres en `font-display` (Oswald, majuscules), texte en Inter ; utilitaire `tabular` pour les chiffres. Boutons tactiles hauteur min `min-h-touch` (3,5 rem). Logo noir (`/logo-lovelyfood81-dark.png`) uniquement dans l'en-tête et sur l'écran de connexion. Pas d'animations superflues.
+Titres en `font-display` (Oswald, majuscules), texte en Inter ; utilitaire `tabular` pour les chiffres. Boutons tactiles hauteur min `min-h-touch` (3,5 rem). Logo O'81 noir sur fond transparent (`/logo-o81-dark.png`, source `assets/logo-o81-source.webp`) uniquement dans l'en-tête et sur l'écran de connexion. Pas d'animations superflues.
 Ne jamais utiliser une couleur en dur : ajouter un token dans `theme.css`. Tout élément posé sur `bg-primary` utilise `text-on-primary`.
 
 ## Déploiement

@@ -28,7 +28,7 @@ export function availableExports(franchise: boolean) {
 }
 
 export function exportFileName(key: ExportKey, from: string, to: string): string {
-  return `lovelyfood81_${key}_${from}_au_${to}.csv`
+  return `o81_${key}_${from}_au_${to}.csv`
 }
 
 const kind = (k: string | null) => k as PaymentKind | null
