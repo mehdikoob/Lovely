@@ -6,6 +6,7 @@ export const ROUTES = {
   days: '/journees',
   payouts: '/plateformes',
   purchases: '/achats',
+  stock: '/stock',
   exports: '/exports',
   catalog: '/catalogue',
   settings: '/parametres',

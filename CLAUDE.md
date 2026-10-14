@@ -47,6 +47,7 @@ npx supabase migration new <nom>   # nouvelle migration SQL
 - Cycle d'une journée : `draft → validated → locked`. Réouverture d'une journée validée uniquement via `reopen_day` ; verrouillage par mois entier via `lock_month`. Commandes, lignes et paiements ne sont modifiables qu'en `draft` ; ensuite, on corrige par `adjustments` (ajout seul).
 - Le premier compte créé devient `admin`, les suivants `employee` (aucun accès en V1).
 - Vues `v_day_summary`, `v_day_payments`, `v_vat_by_rate`, `v_product_sales`, `v_order_sales` : elles font uniquement des sommes (`security_invoker`).
+- Tables `stock_items`, `stock_rules`, `stock_movements` : voir « Stock ».
 - Table `purchases` (achats) : lecture, ajout et correction par le gérant ; jamais de suppression (pas de politique RLS + trigger `private.guard_purchases`), on annule via `cancelled_at`. Auditée.
 
 ## Authentification
@@ -83,7 +84,16 @@ npx supabase migration new <nom>   # nouvelle migration SQL
 - Vues : achats du mois (total TTC, recherche) et coût par article (dernier prix unitaire, moyenne pondérée, regroupement par nom sans casse ni accents).
 - `vat_rate_bp` est prévu pour un suivi HT/TVA ultérieur ; vide pour l'instant. Export CSV « Achats de marchandises » dans `/exports`.
 - Données : `services/purchases.service.ts`, hooks `features/purchases/usePurchases.ts` (clé `['purchases']`).
+- Un achat peut être lié à un article de stock (`stock_item_id`) : sa quantité entre alors dans le stock.
 - Rubrique Sandwichs : en réflexion côté gérant, ne rien construire de définitif sans ses informations.
+
+## Stock (`/stock`)
+- Volontairement limité à 4 articles (`stock_items`) : pains burger, canettes, bouteilles, emballages. Viande, frites, sauces et autres ingrédients ne sont PAS suivis.
+- Stock = dernier inventaire + achats liés − sorties automatiques ± ajustements, en comptant tout ce qui est daté du jour de l'inventaire ou après (inventaire compté avant le service et avant de ranger les achats du jour). Calcul : `src/domain/stock.ts`.
+- Sorties automatiques : règles `stock_rules` (catégorie OU produit ; `all` / `menu` / `single` ; × `units`). Une règle produit remplace celle de sa catégorie pour un même article. Ventes, offerts et offres promo sortent du stock ; les lignes d'annulation et les suppléments (lignes enfants) non ; commandes annulées exclues. Données : vue `v_stock_sales` (sommes seulement).
+- Règles de départ (gérant, 14/10/2026) : canettes = menu Burgers, Crousty et Salades ×1, Bucket Solo ×1, Bucket Duo ×2, produit Canette ×1 ; bouteilles = Bucket Family ×1, produit Bouteille ×1. Menu Sandwich ×1 à ajouter quand la catégorie existera. Pains burger et emballages : règles à définir par le gérant (modifiables dans l'écran Stock).
+- `stock_movements` : inventaires et ajustements (motif obligatoire), ajout seul (RLS + trigger `private.guard_stock_movements`).
+- Données : `services/stock.service.ts`, hooks `features/stock/useStock.ts` (clé `['stock']`, invalidée aussi par les achats).
 
 ## Tableau de bord (`/`)
 - Calculs : `src/domain/dashboard.ts` (périodes jour/semaine/mois/libre comparées « à date » à la période précédente, totaux, panier moyen hors lots, répartitions, classements, alertes).

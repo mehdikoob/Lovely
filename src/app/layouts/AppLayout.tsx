@@ -12,6 +12,7 @@ const NAV = [
   { to: ROUTES.days, label: 'Journées', end: false },
   { to: ROUTES.payouts, label: 'Plateformes', end: false },
   { to: ROUTES.purchases, label: 'Achats', end: false },
+  { to: ROUTES.stock, label: 'Stock', end: false },
   { to: ROUTES.exports, label: 'Exports', end: false },
   { to: ROUTES.catalog, label: 'Catalogue', end: false },
   { to: ROUTES.settings, label: 'Paramètres', end: false },

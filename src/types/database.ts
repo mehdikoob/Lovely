@@ -1013,6 +1013,7 @@ export type Database = {
           product_name: string
           purchase_date: string
           quantity: number
+          stock_item_id: string | null
           supplier: string | null
           total_ttc_cents: number
           updated_at: string
@@ -1027,6 +1028,7 @@ export type Database = {
           product_name: string
           purchase_date: string
           quantity: number
+          stock_item_id?: string | null
           supplier?: string | null
           total_ttc_cents: number
           updated_at?: string
@@ -1041,6 +1043,7 @@ export type Database = {
           product_name?: string
           purchase_date?: string
           quantity?: number
+          stock_item_id?: string | null
           supplier?: string | null
           total_ttc_cents?: number
           updated_at?: string
@@ -1161,6 +1164,105 @@ export type Database = {
         }
         Relationships: []
       }
+      stock_items: {
+        Row: {
+          active: boolean
+          created_at: string
+          id: string
+          name: string
+          sort_order: number
+          unit_label: string
+          updated_at: string
+        }
+        Insert: {
+          active?: boolean
+          created_at?: string
+          id?: string
+          name: string
+          sort_order?: number
+          unit_label?: string
+          updated_at?: string
+        }
+        Update: {
+          active?: boolean
+          created_at?: string
+          id?: string
+          name?: string
+          sort_order?: number
+          unit_label?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      stock_movements: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          id: string
+          kind: Database["public"]["Enums"]["stock_movement_kind"]
+          movement_date: string
+          quantity: number
+          reason: string | null
+          stock_item_id: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          kind: Database["public"]["Enums"]["stock_movement_kind"]
+          movement_date: string
+          quantity: number
+          reason?: string | null
+          stock_item_id: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          kind?: Database["public"]["Enums"]["stock_movement_kind"]
+          movement_date?: string
+          quantity?: number
+          reason?: string | null
+          stock_item_id?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      stock_rules: {
+        Row: {
+          applies_to: Database["public"]["Enums"]["stock_rule_scope"]
+          category_id: string | null
+          created_at: string
+          id: string
+          product_id: string | null
+          stock_item_id: string
+          units: number
+          updated_at: string
+        }
+        Insert: {
+          applies_to?: Database["public"]["Enums"]["stock_rule_scope"]
+          category_id?: string | null
+          created_at?: string
+          id?: string
+          product_id?: string | null
+          stock_item_id: string
+          units: number
+          updated_at?: string
+        }
+        Update: {
+          applies_to?: Database["public"]["Enums"]["stock_rule_scope"]
+          category_id?: string | null
+          created_at?: string
+          id?: string
+          product_id?: string | null
+          stock_item_id?: string
+          units?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
       vat_rates: {
         Row: {
           active: boolean
@@ -1277,6 +1379,17 @@ export type Database = {
           },
         ]
       }
+      v_stock_sales: {
+        Row: {
+          category_id: string | null
+          is_menu: boolean | null
+          line_type: Database["public"]["Enums"]["line_type"] | null
+          product_id: string | null
+          quantity: number | null
+          service_date: string | null
+        }
+        Relationships: []
+      }
       v_vat_by_rate: {
         Row: {
           revenue_ht_cents: number | null
@@ -1340,6 +1453,8 @@ export type Database = {
       product_kind: "item" | "formula" | "supplement"
       sales_channel: "direct" | "uber_eats" | "deliveroo" | "other"
       service_mode: "dine_in" | "takeaway" | "delivery"
+      stock_movement_kind: "inventory" | "adjustment"
+      stock_rule_scope: "all" | "menu" | "single"
       user_role: "admin" | "employee"
       vat_regime: "franchise" | "assujetti"
     }
@@ -1481,6 +1596,8 @@ export const Constants = {
       product_kind: ["item", "formula", "supplement"],
       sales_channel: ["direct", "uber_eats", "deliveroo", "other"],
       service_mode: ["dine_in", "takeaway", "delivery"],
+      stock_movement_kind: ["inventory", "adjustment"],
+      stock_rule_scope: ["all", "menu", "single"],
       user_role: ["admin", "employee"],
       vat_regime: ["franchise", "assujetti"],
     },

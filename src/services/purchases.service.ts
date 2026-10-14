@@ -24,6 +24,7 @@ export type PurchaseInput = {
   total_ttc_cents: number
   quantity: number
   note: string | null
+  stock_item_id: string | null
 }
 
 export async function savePurchase({ id, isNew, ...fields }: PurchaseInput): Promise<void> {

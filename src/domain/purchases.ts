@@ -16,6 +16,8 @@ export type Purchase = {
   note: string | null
   cancelled_at: string | null
   created_at: string
+  /** Article de stock alimenté par cet achat (quantité du lot = unités entrées). */
+  stock_item_id: string | null
 }
 
 /** Coût unitaire en dix-millièmes d'euro (1 € = 10 000) : 199 c / 6 → 3 317. */

@@ -111,6 +111,7 @@ export function PurchasesPage() {
                     <span className="flex flex-wrap items-center gap-x-2 text-sm text-muted">
                       <span className="tabular">{formatDate(p.purchase_date)}</span>
                       {p.supplier && <span>· {p.supplier}</span>}
+                      {p.stock_item_id && !p.cancelled_at && <Badge tone="accent">Stock +{p.quantity}</Badge>}
                       {p.cancelled_at && <Badge tone="danger">Annulé</Badge>}
                     </span>
                   </span>

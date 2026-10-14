@@ -22,6 +22,7 @@ const purchase = (over: Partial<Purchase>): Purchase => ({
   note: null,
   cancelled_at: null,
   created_at: '2026-10-14T10:00:00Z',
+  stock_item_id: null,
   ...over,
 })
 

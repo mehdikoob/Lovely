@@ -1,0 +1,155 @@
+import { describe, expect, it } from 'vitest'
+import {
+  consumptionByRule,
+  salesNeededFrom,
+  stockLevel,
+  totalConsumption,
+  unitsForSale,
+  type StockMovement,
+  type StockRule,
+  type StockSale,
+} from './stock'
+
+// Catalogue simplifié
+const CAT = { burgers: 'c-burgers', crousty: 'c-crousty', salades: 'c-salades', solo: 'c-solo', duo: 'c-duo', family: 'c-family', boissons: 'c-boissons', perso: 'c-perso' }
+const PROD = { crispy: 'p-crispy', crousty: 'p-crousty', salade: 'p-salade', solo: 'p-solo', duo: 'p-duo', family: 'p-family', canette: 'p-canette', bouteille: 'p-bouteille', eau: 'p-eau' }
+const CANS = 'i-cans'
+const BOTTLES = 'i-bottles'
+
+let n = 0
+const rule = (stock_item_id: string, target: { category_id?: string; product_id?: string }, applies_to: StockRule['applies_to'], units: number): StockRule => ({
+  id: `r${++n}`,
+  stock_item_id,
+  category_id: target.category_id ?? null,
+  product_id: target.product_id ?? null,
+  applies_to,
+  units,
+})
+
+// Tableau de correspondance du gérant (14/10/2026)
+const RULES: StockRule[] = [
+  rule(CANS, { category_id: CAT.burgers }, 'menu', 1),
+  rule(CANS, { category_id: CAT.crousty }, 'menu', 1),
+  rule(CANS, { category_id: CAT.salades }, 'menu', 1),
+  rule(CANS, { category_id: CAT.solo }, 'all', 1),
+  rule(CANS, { category_id: CAT.duo }, 'all', 2),
+  rule(CANS, { product_id: PROD.canette }, 'all', 1),
+  rule(BOTTLES, { category_id: CAT.family }, 'all', 1),
+  rule(BOTTLES, { product_id: PROD.bouteille }, 'all', 1),
+]
+
+const sale = (product_id: string, category_id: string, quantity: number, is_menu = false, over: Partial<StockSale> = {}): StockSale => ({
+  service_date: '2026-10-14',
+  product_id,
+  category_id,
+  is_menu,
+  line_type: 'sale',
+  quantity,
+  ...over,
+})
+
+describe('sorties automatiques', () => {
+  it('menu burger : 1 canette ; burger seul : rien', () => {
+    expect(unitsForSale(sale(PROD.crispy, CAT.burgers, 3, true), RULES, CANS)).toBe(3)
+    expect(unitsForSale(sale(PROD.crispy, CAT.burgers, 3, false), RULES, CANS)).toBe(0)
+  })
+
+  it('crousty et salade avec boisson : 1 canette', () => {
+    expect(unitsForSale(sale(PROD.crousty, CAT.crousty, 2, true), RULES, CANS)).toBe(2)
+    expect(unitsForSale(sale(PROD.salade, CAT.salades, 1, true), RULES, CANS)).toBe(1)
+    expect(unitsForSale(sale(PROD.salade, CAT.salades, 1, false), RULES, CANS)).toBe(0)
+  })
+
+  it('bucket duo : 2 canettes par bucket', () => {
+    expect(unitsForSale(sale(PROD.duo, CAT.duo, 3), RULES, CANS)).toBe(6)
+  })
+
+  it('bouteilles : bucket family et bouteille à l’unité', () => {
+    const sales = [sale(PROD.family, CAT.family, 2), sale(PROD.bouteille, CAT.boissons, 1)]
+    expect(totalConsumption(sales, RULES, BOTTLES)).toBe(3)
+    expect(totalConsumption(sales, RULES, CANS)).toBe(0)
+  })
+
+  it('une boisson sans règle (eau) ne sort rien', () => {
+    expect(unitsForSale(sale(PROD.eau, CAT.boissons, 5), RULES, CANS)).toBe(0)
+  })
+
+  it('exemple de la journée : -12 canettes et -3 bouteilles', () => {
+    const day = [
+      sale(PROD.crispy, CAT.burgers, 5, true),
+      sale(PROD.duo, CAT.duo, 2),
+      sale(PROD.solo, CAT.solo, 3),
+      sale(PROD.family, CAT.family, 1),
+      sale(PROD.bouteille, CAT.boissons, 2),
+    ]
+    expect(totalConsumption(day, RULES, CANS)).toBe(12)
+    expect(totalConsumption(day, RULES, BOTTLES)).toBe(3)
+  })
+
+  it('offerts et offres promo sortent du stock, pas les annulations', () => {
+    expect(unitsForSale(sale(PROD.canette, CAT.boissons, 2, false, { line_type: 'free' }), RULES, CANS)).toBe(2)
+    expect(unitsForSale(sale(PROD.canette, CAT.boissons, 2, false, { line_type: 'promo' }), RULES, CANS)).toBe(2)
+    expect(unitsForSale(sale(PROD.canette, CAT.boissons, 2, false, { line_type: 'cancellation' }), RULES, CANS)).toBe(0)
+  })
+
+  it('une règle produit remplace la règle de sa catégorie', () => {
+    const rules = [...RULES, rule(CANS, { product_id: PROD.duo }, 'all', 3)]
+    expect(unitsForSale(sale(PROD.duo, CAT.duo, 1), rules, CANS)).toBe(3)
+  })
+
+  it('détail par règle', () => {
+    const usage = consumptionByRule([sale(PROD.crispy, CAT.burgers, 5, true), sale(PROD.duo, CAT.duo, 2)], RULES, CANS)
+    expect(usage.map((u) => [u.rule.category_id, u.soldQuantity, u.units])).toEqual([
+      [CAT.burgers, 5, 5],
+      [CAT.duo, 2, 4],
+    ])
+  })
+})
+
+describe('niveau de stock', () => {
+  const mv = (over: Partial<StockMovement>): StockMovement => ({
+    id: crypto.randomUUID(),
+    stock_item_id: CANS,
+    movement_date: '2026-10-10',
+    kind: 'inventory',
+    quantity: 100,
+    reason: null,
+    created_at: '2026-10-10T08:00:00Z',
+    ...over,
+  })
+
+  it('inventaire + achats − sorties ± ajustements', () => {
+    const level = stockLevel({
+      itemId: CANS,
+      movements: [
+        mv({ movement_date: '2026-10-01', quantity: 999, created_at: '2026-10-01T08:00:00Z' }), // ancien inventaire ignoré
+        mv({}),
+        mv({ kind: 'adjustment', quantity: -2, reason: 'Casse', movement_date: '2026-10-12', created_at: '2026-10-12T20:00:00Z' }),
+        mv({ kind: 'adjustment', quantity: 50, reason: 'Avant inventaire', movement_date: '2026-10-09', created_at: '2026-10-09T20:00:00Z' }),
+      ],
+      purchases: [
+        { stock_item_id: CANS, purchase_date: '2026-10-11', quantity: 24, cancelled_at: null },
+        { stock_item_id: CANS, purchase_date: '2026-10-11', quantity: 24, cancelled_at: '2026-10-11T12:00:00Z' },
+        { stock_item_id: CANS, purchase_date: '2026-10-05', quantity: 24, cancelled_at: null },
+        { stock_item_id: BOTTLES, purchase_date: '2026-10-11', quantity: 6, cancelled_at: null },
+      ],
+      sales: [
+        sale(PROD.crispy, CAT.burgers, 5, true, { service_date: '2026-10-10' }),
+        sale(PROD.duo, CAT.duo, 2, false, { service_date: '2026-10-13' }),
+        sale(PROD.crispy, CAT.burgers, 9, true, { service_date: '2026-10-09' }),
+      ],
+      rules: RULES,
+    })
+    expect(level).toMatchObject({ purchased: 24, consumed: 9, adjusted: -2, current: 100 + 24 - 9 - 2 })
+  })
+
+  it('sans inventaire de départ, pas de stock calculé', () => {
+    expect(stockLevel({ itemId: BOTTLES, movements: [], purchases: [], sales: [], rules: RULES }).current).toBeNull()
+  })
+
+  it('ventes nécessaires depuis le plus ancien des derniers inventaires', () => {
+    const movements = [mv({ movement_date: '2026-10-10' }), mv({ stock_item_id: BOTTLES, movement_date: '2026-10-03' })]
+    expect(salesNeededFrom(movements, [CANS, BOTTLES])).toBe('2026-10-03')
+    expect(salesNeededFrom([], [CANS])).toBeNull()
+  })
+})

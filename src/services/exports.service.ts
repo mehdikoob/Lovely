@@ -1,20 +1,6 @@
 import type { Tables } from '@/types/database'
-import { unwrap } from './result'
+import { fetchAll, unwrap } from './result'
 import { supabase } from './supabase'
-
-const PAGE = 1000
-
-/** Lit toutes les lignes d'une requête par pages de 1 000 (limite de l'API Supabase). */
-async function fetchAll<T>(
-  page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>,
-): Promise<T[]> {
-  const out: T[] = []
-  for (let start = 0; ; start += PAGE) {
-    const rows = unwrap(await page(start, start + PAGE - 1))
-    out.push(...rows)
-    if (rows.length < PAGE) return out
-  }
-}
 
 type OrderLineExport = Pick<
   Tables<'order_lines'>,

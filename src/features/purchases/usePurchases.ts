@@ -3,6 +3,14 @@ import { fetchPurchases, savePurchase, setPurchaseCancelled } from '@/services/p
 
 const KEY = ['purchases'] as const
 
+/** Un achat lié à un article de stock change aussi le stock. */
+function invalidate(queryClient: ReturnType<typeof useQueryClient>) {
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: KEY }),
+    queryClient.invalidateQueries({ queryKey: ['stock'] }),
+  ])
+}
+
 export function usePurchases() {
   return useQuery({ queryKey: KEY, queryFn: fetchPurchases })
 }
@@ -11,7 +19,7 @@ export function useSavePurchase() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: savePurchase,
-    onSettled: () => queryClient.invalidateQueries({ queryKey: KEY }),
+    onSettled: () => invalidate(queryClient),
   })
 }
 
@@ -19,6 +27,6 @@ export function useCancelPurchase() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ id, cancelled }: { id: string; cancelled: boolean }) => setPurchaseCancelled(id, cancelled),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: KEY }),
+    onSettled: () => invalidate(queryClient),
   })
 }

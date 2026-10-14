@@ -1,11 +1,12 @@
 import { useId, useState, type FormEvent } from 'react'
-import { Alert, Button, Dialog, Field, TextAreaField } from '@/components/ui'
+import { Alert, Button, Dialog, Field, SelectField, TextAreaField } from '@/components/ui'
 import { formatAmountInput, parseEuros } from '@/domain/money'
 import { knownProductNames, knownSuppliers, unitCostLabel, type Purchase } from '@/domain/purchases'
 import { pathErrors } from '@/domain/schemas/common'
 import { purchaseSchema, type PurchaseForm } from '@/domain/schemas/purchases'
 import { todayIso } from '@/lib/dates'
 import { errorMessage } from '@/lib/errors'
+import { useStockItems } from '@/features/stock/useStock'
 import { useCancelPurchase, useSavePurchase } from './usePurchases'
 
 /** Saisie ou correction d'un achat. Le prix unitaire est calculé en direct, jamais saisi. */
@@ -27,7 +28,9 @@ export function PurchaseDialog({
     quantity: purchase ? String(purchase.quantity) : '',
     note: purchase?.note ?? '',
   }))
+  const [stockItemId, setStockItemId] = useState(purchase?.stock_item_id ?? '')
   const [errors, setErrors] = useState<Record<string, string>>({})
+  const stockItems = useStockItems()
   const save = useSavePurchase()
   const cancel = useCancelPurchase()
   const productsListId = useId()
@@ -60,6 +63,7 @@ export function PurchaseDialog({
         total_ttc_cents: v.total,
         quantity: v.quantity,
         note: v.note || null,
+        stock_item_id: stockItemId || null,
       },
       { onSuccess: onClose },
     )
@@ -149,6 +153,16 @@ export function PurchaseDialog({
             ))}
           </datalist>
         </div>
+        <SelectField
+          label="Entre dans le stock suivi"
+          options={[
+            { value: '', label: 'Non (article non suivi)' },
+            ...(stockItems.data ?? []).map((i) => ({ value: i.id, label: `${i.name} : +${form.quantity.trim() || 'quantité'} ${i.unit_label}(s)` })),
+          ]}
+          value={stockItemId}
+          onChange={(e) => setStockItemId(e.target.value)}
+          disabled={cancelled}
+        />
         <TextAreaField label="Note (facultatif)" value={form.note} error={errors.note} onChange={set('note')} disabled={cancelled} />
 
         {purchase && (

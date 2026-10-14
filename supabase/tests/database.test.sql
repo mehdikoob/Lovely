@@ -532,6 +532,65 @@ begin
 end;
 $$;
 
+-- =============================================================================
+-- 7. Stock (pains burger, canettes, bouteilles, emballages)
+-- =============================================================================
+
+create function tests.test_15_stock() returns setof text language plpgsql as $$
+declare
+  v_item uuid;
+  v_mv uuid := gen_random_uuid();
+  v_line uuid := gen_random_uuid();
+begin
+  select id into v_item from public.stock_items where name = 'Canettes';
+
+  -- 2 Crispy en menu, avec un supplément enfant : seule la ligne principale compte.
+  perform tests.try_as(tests.admin(), format('select public.save_order(%L::date, %L::jsonb, %L::jsonb, %L::jsonb)',
+    '2020-01-15', tests.order_json(gen_random_uuid()),
+    jsonb_build_array(
+      tests.line(v_line, null, 'Crispy', 1900) || jsonb_build_object('product_id', tests.crispy(), 'is_menu', true, 'quantity', 2),
+      tests.line(gen_random_uuid(), v_line, 'Cheddar', 50) || jsonb_build_object('product_id', tests.crispy())),
+    jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'payment_method_id', tests.cash(), 'amount_cents', 1950))));
+  return next is(
+    (select sum(quantity)::int from public.v_stock_sales where service_date = '2020-01-15' and product_id = tests.crispy()), 2,
+    'v_stock_sales : quantités des lignes principales seulement (suppléments exclus)');
+  return next is(
+    (select bool_and(is_menu) from public.v_stock_sales where service_date = '2020-01-15' and product_id = tests.crispy()), true,
+    'v_stock_sales : distingue les ventes en menu');
+
+  return next is(
+    tests.try_as(tests.admin(), format(
+      'insert into public.stock_movements (id, stock_item_id, movement_date, kind, quantity) values (%L, %L, %L, %L, 48)',
+      v_mv, v_item, '2020-01-15', 'inventory')),
+    'OK', 'gérant : saisit un inventaire');
+  return next is(tests.rows_as(tests.admin(), format('update public.stock_movements set quantity = 1 where id = %L', v_mv)),
+    0::bigint, 'gérant : un inventaire ne se modifie pas (RLS)');
+  return next is(tests.rows_as(tests.admin(), format('delete from public.stock_movements where id = %L', v_mv)),
+    0::bigint, 'gérant : un inventaire ne se supprime pas (RLS)');
+  return next throws_ok(format('delete from public.stock_movements where id = %L', v_mv), 'P0001', null,
+    'même en contournant la RLS, la suppression est refusée (trigger)');
+  return next matches(
+    tests.try_as(tests.admin(), format(
+      'insert into public.stock_movements (stock_item_id, movement_date, kind, quantity) values (%L, %L, %L, -2)',
+      v_item, '2020-01-15', 'adjustment')),
+    'check constraint', 'un ajustement exige un motif');
+  return next matches(
+    tests.try_as(tests.admin(), format(
+      'insert into public.stock_movements (stock_item_id, movement_date, kind, quantity) values (%L, %L, %L, -1)',
+      v_item, '2020-01-15', 'inventory')),
+    'check constraint', 'un inventaire ne peut pas être négatif');
+  return next matches(
+    tests.try_as(tests.admin(), format(
+      'insert into public.stock_rules (stock_item_id, category_id, product_id, units) values (%L, (select category_id from public.products where id = %L), %L, 1)',
+      v_item, tests.crispy(), tests.crispy())),
+    'check constraint', 'une règle vise une catégorie OU un produit');
+  return next is(tests.rows_as(tests.employee(), 'select * from public.stock_items'), 0::bigint,
+    'employé : ne voit pas le stock');
+  return next matches(tests.try_as(null, 'select * from public.v_stock_sales'), 'permission denied',
+    'anonyme : ventes pour le stock refusées');
+end;
+$$;
+
 select * from runtests('tests'::name, '^test_');
 
 rollback;
