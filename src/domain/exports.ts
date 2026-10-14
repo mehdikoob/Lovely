@@ -6,6 +6,7 @@
 import { formatTime } from '@/lib/dates'
 import { csvAmount, csvBool, csvDate, csvRate, type CsvCell, type CsvTable } from './csv'
 import { CHANNEL_LABELS, LINE_TYPE_LABELS, SERVICE_MODE_LABELS, type Channel, type LineType, type ServiceMode } from './order'
+import { csvUnitCost, unitCostTenThousandths, type Purchase } from './purchases'
 import { reconcile, type ClosingCounts, type PaymentKind, type ReconciliationSettings } from './reconciliation'
 
 export const FRANCHISE_MENTION = 'TVA non applicable, art. 293 B du CGI'
@@ -375,6 +376,28 @@ export function payoutsExport(payouts: readonly ExportPayout[]): CsvTable {
     ])
   return {
     headers: ['Plateforme', 'Période du', 'Période au', 'Montant attendu', 'Montant reçu', 'Reçu le', 'Écart', 'Statut', 'Note'],
+    rows,
+  }
+}
+
+// 7. Achats de marchandises -------------------------------------------------------------------------
+
+/** Achats de la période, annulés compris (signalés), avec le prix unitaire calculé. */
+export function purchasesExport(purchases: readonly Purchase[]): CsvTable {
+  const rows = [...purchases]
+    .sort((a, b) => a.purchase_date.localeCompare(b.purchase_date) || a.created_at.localeCompare(b.created_at))
+    .map((p) => [
+      csvDate(p.purchase_date),
+      p.product_name,
+      p.supplier ?? '',
+      csvAmount(p.total_ttc_cents),
+      p.quantity,
+      csvUnitCost(unitCostTenThousandths(p.total_ttc_cents, p.quantity)),
+      p.cancelled_at ? 'Annulé' : '',
+      p.note ?? '',
+    ])
+  return {
+    headers: ['Date', 'Produit', 'Fournisseur', 'Prix TTC du lot', 'Quantité', 'Prix unitaire TTC', 'Statut', 'Note'],
     rows,
   }
 }

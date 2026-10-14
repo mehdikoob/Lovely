@@ -5,6 +5,7 @@ export const ROUTES = {
   closing: '/cloture',
   days: '/journees',
   payouts: '/plateformes',
+  purchases: '/achats',
   exports: '/exports',
   catalog: '/catalogue',
   settings: '/parametres',

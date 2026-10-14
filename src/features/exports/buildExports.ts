@@ -5,13 +5,14 @@ import {
   franchiseVariant,
   paymentsExport,
   payoutsExport,
+  purchasesExport,
   salesDetailExport,
   vatExport,
 } from '@/domain/exports'
 import type { PaymentKind } from '@/domain/reconciliation'
 import type { ExportData } from '@/services/exports.service'
 
-export type ExportKey = 'ventes' | 'synthese' | 'tva' | 'paiements' | 'ajustements' | 'versements'
+export type ExportKey = 'ventes' | 'synthese' | 'tva' | 'paiements' | 'ajustements' | 'versements' | 'achats'
 
 export const EXPORTS: ReadonlyArray<{ key: ExportKey; title: string; description: string }> = [
   { key: 'ventes', title: 'Ventes détaillées', description: 'Une ligne par article vendu, offert, annulé ou remisé, avec quantités et montants.' },
@@ -20,6 +21,7 @@ export const EXPORTS: ReadonlyArray<{ key: ExportKey; title: string; description
   { key: 'paiements', title: 'Paiements', description: 'Montants encaissés par journée et par moyen de paiement, ajustements inclus.' },
   { key: 'ajustements', title: 'Ajustements', description: 'Corrections des journées validées : montant, motif, auteur et date.' },
   { key: 'versements', title: 'Versements plateformes', description: 'Versements attendus et reçus d\'Uber Eats et Deliveroo, avec écarts.' },
+  { key: 'achats', title: 'Achats de marchandises', description: 'Une ligne par achat : produit, fournisseur, prix TTC du lot, quantité et prix unitaire.' },
 ]
 
 /** Exports proposés : en franchise de TVA, pas d'export « TVA par taux » (aucune TVA collectée). */
@@ -99,5 +101,7 @@ function buildFullExport(key: ExportKey, data: ExportData): CsvTable {
           note: p.note,
         })),
       )
+    case 'achats':
+      return purchasesExport(data.purchases)
   }
 }

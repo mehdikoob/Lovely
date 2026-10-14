@@ -1003,6 +1003,59 @@ export type Database = {
         }
         Relationships: []
       }
+      purchases: {
+        Row: {
+          cancelled_at: string | null
+          created_at: string
+          created_by: string | null
+          id: string
+          note: string | null
+          product_name: string
+          purchase_date: string
+          quantity: number
+          supplier: string | null
+          total_ttc_cents: number
+          updated_at: string
+          vat_rate_bp: number | null
+        }
+        Insert: {
+          cancelled_at?: string | null
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          note?: string | null
+          product_name: string
+          purchase_date: string
+          quantity: number
+          supplier?: string | null
+          total_ttc_cents: number
+          updated_at?: string
+          vat_rate_bp?: number | null
+        }
+        Update: {
+          cancelled_at?: string | null
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          note?: string | null
+          product_name?: string
+          purchase_date?: string
+          quantity?: number
+          supplier?: string | null
+          total_ttc_cents?: number
+          updated_at?: string
+          vat_rate_bp?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "purchases_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       sales_days: {
         Row: {
           card_terminal_cents: number | null

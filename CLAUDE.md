@@ -47,6 +47,7 @@ npx supabase migration new <nom>   # nouvelle migration SQL
 - Cycle d'une journée : `draft → validated → locked`. Réouverture d'une journée validée uniquement via `reopen_day` ; verrouillage par mois entier via `lock_month`. Commandes, lignes et paiements ne sont modifiables qu'en `draft` ; ensuite, on corrige par `adjustments` (ajout seul).
 - Le premier compte créé devient `admin`, les suivants `employee` (aucun accès en V1).
 - Vues `v_day_summary`, `v_day_payments`, `v_vat_by_rate`, `v_product_sales`, `v_order_sales` : elles font uniquement des sommes (`security_invoker`).
+- Table `purchases` (achats) : lecture, ajout et correction par le gérant ; jamais de suppression (pas de politique RLS + trigger `private.guard_purchases`), on annule via `cancelled_at`. Auditée.
 
 ## Authentification
 - Supabase Auth, e-mail + mot de passe. Pas d'inscription dans l'app : le compte gérant se crée dans le tableau de bord Supabase, et les inscriptions y sont désactivées.
@@ -76,6 +77,14 @@ npx supabase migration new <nom>   # nouvelle migration SQL
 - `/journal` : journal d'audit en lecture seule, mis en forme par `features/audit/auditFormat.ts`.
 - La file `outbox.ts` n'envoie qu'un lot à la fois (`flushOutbox` renvoie l'envoi en cours) et refait des passes pour les commandes ajoutées pendant l'envoi.
 
+## Achats (`/achats?mois=`)
+- Saisie manuelle des achats de marchandises, suivis en TTC : produit, prix TTC du lot, quantité (entier libre : pack de 6, 10, 24…), date, fournisseur et note facultatifs.
+- Prix unitaire = prix TTC du lot ÷ quantité : jamais saisi ni stocké, toujours calculé par `src/domain/purchases.ts` (dix-millièmes d'euro, affiché avec 2 à 4 décimales : 1,99 € ÷ 6 = 0,3317 €).
+- Vues : achats du mois (total TTC, recherche) et coût par article (dernier prix unitaire, moyenne pondérée, regroupement par nom sans casse ni accents).
+- `vat_rate_bp` est prévu pour un suivi HT/TVA ultérieur ; vide pour l'instant. Export CSV « Achats de marchandises » dans `/exports`.
+- Données : `services/purchases.service.ts`, hooks `features/purchases/usePurchases.ts` (clé `['purchases']`).
+- Rubrique Sandwichs : en réflexion côté gérant, ne rien construire de définitif sans ses informations.
+
 ## Tableau de bord (`/`)
 - Calculs : `src/domain/dashboard.ts` (périodes jour/semaine/mois/libre comparées « à date » à la période précédente, totaux, panier moyen hors lots, répartitions, classements, alertes).
 - Données : `services/dashboard.service.ts` charge en une fois la période et sa comparaison depuis les vues (`v_day_summary`, `v_vat_by_rate`, `v_order_sales`, `v_day_payments`, `v_product_sales`).
@@ -93,8 +102,8 @@ npx supabase migration new <nom>   # nouvelle migration SQL
 
 ## Direction artistique
 Variante « blanc & framboise » (maquette fournie par le gérant le 14/10/2026 ; remplace « crème & rouge » et le thème sombre de la spec §13).
-Fond de page et bandeau `bg` #FFFFFF, cartes `card` #FDFBF7 (blanc chaud), bordures `border` #ECE7DF, actions et sélection `primary` #E01F5A avec texte `on-primary` blanc, états doux (puce menu, badge Brouillon) `primary-soft` #FDE8EE avec texte `on-primary-soft`, montants/KPI `amount` #C8195A, texte `text` #0D0E10, secondaire `muted` #6E7272. Onglets de catégories en pilules (`rounded-full`), navigation active en framboise.
-Titres en `font-display` (Oswald, majuscules), texte en Inter ; utilitaire `tabular` pour les chiffres. Boutons tactiles hauteur min `min-h-touch` (3,5 rem). Logo O'81 noir sur fond transparent (`/logo-o81-dark.png`, source `assets/logo-o81-source.webp`) uniquement dans l'en-tête et sur l'écran de connexion. Pas d'animations superflues.
+Fond de page et bandeau `bg` #FFFFFF, cartes et éléments à faire ressortir `card` #F7F3EC (écru très clair, chaud sans tirer vers le jaune), bordures `border` #E6DFD3, actions et sélection `primary` #E01F5A avec texte `on-primary` blanc, états doux (puce menu, badge Brouillon) `primary-soft` #FDE8EE avec texte `on-primary-soft`, montants/KPI `amount` #C8195A, texte `text` #221A1E (quasi-noir, gris rosé très foncé, pour le contraste), secondaire `muted` #656969. Onglets de catégories en pilules (`rounded-full`), navigation active en framboise.
+Titres en `font-display` (Oswald, majuscules : simple, rectangulaire, lisible, référence « MARDI 13 OCTOBRE »), texte en Inter. Produits (saisie, lots) : NOM en `font-display` majuscules, plus gros que le prix affiché juste en dessous ; utilitaire `tabular` pour les chiffres. Boutons tactiles hauteur min `min-h-touch` (3,5 rem). Logo O'81 noir sur fond transparent (`/logo-o81-dark.png`, source `assets/logo-o81-source.webp`) uniquement dans l'en-tête et sur l'écran de connexion. Pas d'animations superflues.
 Ne jamais utiliser une couleur en dur : ajouter un token dans `theme.css`. Tout élément posé sur `bg-primary` utilise `text-on-primary`. Tout élément posé sur `bg-primary-soft` utilise `text-on-primary-soft`.
 
 ## Déploiement

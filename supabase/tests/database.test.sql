@@ -494,6 +494,44 @@ begin
 end;
 $$;
 
+-- =============================================================================
+-- 6. Achats de marchandises
+-- =============================================================================
+
+create function tests.test_14_purchases() returns setof text language plpgsql as $$
+declare
+  v_id uuid := gen_random_uuid();
+begin
+  return next is(
+    tests.try_as(tests.admin(), format(
+      'insert into public.purchases (id, purchase_date, product_name, total_ttc_cents, quantity) values (%L, %L, %L, 1560, 24)',
+      v_id, '2020-01-15', 'Pack Coca')),
+    'OK', 'gérant : enregistre un achat');
+  return next is((select created_by from public.purchases where id = v_id), tests.admin(),
+    'l''auteur de l''achat est enregistré');
+  return next is(tests.rows_as(tests.admin(), format('update public.purchases set quantity = 12 where id = %L', v_id)),
+    1::bigint, 'gérant : corrige un achat');
+  return next is(tests.rows_as(tests.admin(), format('update public.purchases set cancelled_at = now() where id = %L', v_id)),
+    1::bigint, 'gérant : annule un achat');
+  return next is(tests.rows_as(tests.admin(), format('delete from public.purchases where id = %L', v_id)),
+    0::bigint, 'gérant : un achat ne peut pas être supprimé (RLS)');
+  return next throws_ok(format('delete from public.purchases where id = %L', v_id), 'P0001',
+    'Un achat ne peut pas être supprimé : l''annuler', 'même en contournant la RLS, la suppression est refusée (trigger)');
+  return next matches(
+    tests.try_as(tests.admin(), $q$insert into public.purchases (purchase_date, product_name, total_ttc_cents, quantity) values ('2020-01-15', 'Pain', 199, 0)$q$),
+    'check constraint', 'quantité nulle refusée');
+  return next matches(
+    tests.try_as(tests.admin(), $q$insert into public.purchases (purchase_date, product_name, total_ttc_cents, quantity) values ('2020-01-15', 'Pain', 0, 6)$q$),
+    'check constraint', 'prix nul refusé');
+  return next is(tests.rows_as(tests.employee(), 'select * from public.purchases'), 0::bigint,
+    'employé : ne voit aucun achat');
+  return next matches(tests.try_as(null, 'select * from public.purchases'), 'permission denied',
+    'anonyme : lecture des achats refusée');
+  return next ok(exists(select 1 from public.audit_log where table_name = 'purchases' and row_id = v_id::text),
+    'les achats sont audités');
+end;
+$$;
+
 select * from runtests('tests'::name, '^test_');
 
 rollback;

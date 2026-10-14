@@ -47,6 +47,7 @@ export type ExportData = {
   payments: Tables<'v_day_payments'>[]
   adjustments: Array<Tables<'adjustments'> & { sales_days: { service_date: string } }>
   payouts: Array<Tables<'platform_payouts'> & { platforms: { name: string } | null }>
+  purchases: Tables<'purchases'>[]
   paymentMethods: Tables<'payment_methods'>[]
   profileNames: Map<string, string>
   settings: Tables<'settings'>
@@ -54,7 +55,7 @@ export type ExportData = {
 
 /** Toutes les données comptables d'une période (bornes incluses). */
 export async function fetchExportData(from: string, to: string): Promise<ExportData> {
-  const [orders, days, summaries, vat, payments, adjustments, payouts, paymentMethods, profiles, settings] =
+  const [orders, days, summaries, vat, payments, adjustments, payouts, purchases, paymentMethods, profiles, settings] =
     await Promise.all([
       fetchAll<ExportOrderRow>((a, b) =>
         supabase
@@ -113,6 +114,16 @@ export async function fetchExportData(from: string, to: string): Promise<ExportD
           .order('period_start')
           .range(a, b),
       ),
+      fetchAll((a, b) =>
+        supabase
+          .from('purchases')
+          .select('*')
+          .gte('purchase_date', from)
+          .lte('purchase_date', to)
+          .order('purchase_date')
+          .order('created_at')
+          .range(a, b),
+      ),
       supabase.from('payment_methods').select('*').order('sort_order'),
       supabase.from('profiles').select('id, display_name'),
       supabase.from('settings').select('*').single(),
@@ -126,6 +137,7 @@ export async function fetchExportData(from: string, to: string): Promise<ExportD
     payments,
     adjustments,
     payouts,
+    purchases,
     paymentMethods: unwrap(paymentMethods),
     profileNames: new Map(unwrap(profiles).map((p) => [p.id, p.display_name])),
     settings: unwrap(settings),
