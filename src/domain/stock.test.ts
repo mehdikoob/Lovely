@@ -11,8 +11,8 @@ import {
 } from './stock'
 
 // Catalogue simplifié
-const CAT = { burgers: 'c-burgers', crousty: 'c-crousty', salades: 'c-salades', solo: 'c-solo', duo: 'c-duo', family: 'c-family', boissons: 'c-boissons', perso: 'c-perso' }
-const PROD = { crispy: 'p-crispy', crousty: 'p-crousty', salade: 'p-salade', solo: 'p-solo', duo: 'p-duo', family: 'p-family', canette: 'p-canette', bouteille: 'p-bouteille', eau: 'p-eau' }
+const CAT = { offre: 'c-offre', burgers: 'c-burgers', crousty: 'c-crousty', salades: 'c-salades', solo: 'c-solo', duo: 'c-duo', family: 'c-family', boissons: 'c-boissons', perso: 'c-perso' }
+const PROD = { express5: 'p-express5', express6: 'p-express6', express8: 'p-express8', crispy: 'p-crispy', crousty: 'p-crousty', salade: 'p-salade', solo: 'p-solo', duo: 'p-duo', family: 'p-family', canette: 'p-canette', bouteille: 'p-bouteille', eau: 'p-eau' }
 const CANS = 'i-cans'
 const BOTTLES = 'i-bottles'
 
@@ -34,6 +34,9 @@ const RULES: StockRule[] = [
   rule(CANS, { category_id: CAT.solo }, 'all', 1),
   rule(CANS, { category_id: CAT.duo }, 'all', 2),
   rule(CANS, { product_id: PROD.canette }, 'all', 1),
+  rule(CANS, { product_id: PROD.express5 }, 'all', 1),
+  rule(CANS, { product_id: PROD.express6 }, 'all', 1),
+  rule(CANS, { product_id: PROD.express8 }, 'all', 1),
   rule(BOTTLES, { category_id: CAT.family }, 'all', 1),
   rule(BOTTLES, { product_id: PROD.bouteille }, 'all', 1),
 ]
@@ -68,6 +71,21 @@ describe('sorties automatiques', () => {
     const sales = [sale(PROD.family, CAT.family, 2), sale(PROD.bouteille, CAT.boissons, 1)]
     expect(totalConsumption(sales, RULES, BOTTLES)).toBe(3)
     expect(totalConsumption(sales, RULES, CANS)).toBe(0)
+  })
+
+  it('formules Express 5 €, 6 € et 8 € : 1 canette chacune', () => {
+    expect(unitsForSale(sale(PROD.express5, CAT.offre, 1), RULES, CANS)).toBe(1)
+    expect(unitsForSale(sale(PROD.express6, CAT.offre, 1), RULES, CANS)).toBe(1)
+    expect(unitsForSale(sale(PROD.express8, CAT.offre, 1), RULES, CANS)).toBe(1)
+    expect(unitsForSale(sale(PROD.express5, CAT.offre, 3), RULES, CANS)).toBe(3)
+    expect(totalConsumption([sale(PROD.express6, CAT.offre, 2), sale(PROD.express8, CAT.offre, 1)], RULES, CANS)).toBe(3)
+    expect(totalConsumption([sale(PROD.express5, CAT.offre, 4)], RULES, BOTTLES)).toBe(0)
+  })
+
+  it('toujours : 1 Bucket Duo = 2 canettes, 1 Bucket Family = 1 bouteille', () => {
+    expect(unitsForSale(sale(PROD.duo, CAT.duo, 1), RULES, CANS)).toBe(2)
+    expect(unitsForSale(sale(PROD.family, CAT.family, 1), RULES, BOTTLES)).toBe(1)
+    expect(unitsForSale(sale(PROD.family, CAT.family, 1), RULES, CANS)).toBe(0)
   })
 
   it('une boisson sans règle (eau) ne sort rien', () => {

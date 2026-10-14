@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { cn } from '@/components/ui'
-import { sortByOrder } from '@/domain/catalog'
+import { OFFERS_CATEGORY_NAME, pickerRows, sortByOrder } from '@/domain/catalog'
 import { formatEuros } from '@/domain/money'
 import { matchesSearch } from '@/lib/text'
 import type { CatalogData, Offer, Product } from '@/services/catalog.service'
@@ -26,18 +26,24 @@ export function ProductPicker({ catalog, offers, disabled, onPickProduct, onPick
       .filter((s) => s.products.length > 0)
   }, [catalog])
 
-  const [tab, setTab] = useState<string>(() => sections[0]?.category.id ?? OFFERS_TAB)
+  // Les offres temporaires en cours s'affichent dans l'onglet « Offre » (ou un onglet dédié s'il n'existe pas).
+  const offersCategory = sections.find((s) => s.category.name === OFFERS_CATEGORY_NAME)?.category ?? null
+  const offersTab = offersCategory?.id ?? OFFERS_TAB
+
+  const [tab, setTab] = useState<string>(() => pickerRows(sections.map((s) => s.category))[0]?.[0]?.id ?? OFFERS_TAB)
   const searching = search.trim() !== ''
 
   const visibleProducts = searching
     ? sections.flatMap((s) => s.products).filter((p) => matchesSearch(p.name, search))
     : (sections.find((s) => s.category.id === tab)?.products ?? [])
-  const visibleOffers = searching ? offers.filter((o) => matchesSearch(o.name, search)) : tab === OFFERS_TAB ? offers : []
+  const visibleOffers = searching ? offers.filter((o) => matchesSearch(o.name, search)) : tab === offersTab ? offers : []
 
-  const tabs = [
-    ...sections.map((s) => ({ id: s.category.id, label: s.category.name })),
-    ...(offers.length > 0 ? [{ id: OFFERS_TAB, label: `Offres (${offers.length})` }] : []),
-  ]
+  // Trois lignes fixes d'onglets (picker_row), chacune pouvant passer à la ligne si l'écran est étroit.
+  const label = (name: string, isOffers: boolean) => (isOffers && offers.length > 0 ? `${name} (${offers.length})` : name)
+  const rows = pickerRows(sections.map((s) => s.category)).map((row) =>
+    row.map((c) => ({ id: c.id, label: label(c.name, c.id === offersTab) })),
+  )
+  if (!offersCategory && offers.length > 0) rows.push([{ id: OFFERS_TAB, label: `Offres (${offers.length})` }])
 
   return (
     <div className="space-y-3">
@@ -51,23 +57,27 @@ export function ProductPicker({ catalog, offers, disabled, onPickProduct, onPick
       />
 
       {!searching && (
-        <div role="tablist" aria-label="Catégories" className="flex flex-wrap gap-1.5">
-          {tabs.map((t) => (
-            <button
-              key={t.id}
-              role="tab"
-              type="button"
-              aria-selected={tab === t.id}
-              onClick={() => setTab(t.id)}
-              className={cn(
-                'min-h-12 whitespace-nowrap rounded-full border px-5 font-display uppercase tracking-wide',
-                tab === t.id
-                  ? 'border-primary bg-primary text-on-primary'
-                  : 'border-border bg-card text-text hover:bg-card-hover',
-              )}
-            >
-              {t.label}
-            </button>
+        <div role="tablist" aria-label="Catégories" className="space-y-1.5">
+          {rows.map((row, i) => (
+            <div key={i} className="flex flex-wrap gap-1.5" data-picker-row={i + 1}>
+              {row.map((t) => (
+                <button
+                  key={t.id}
+                  role="tab"
+                  type="button"
+                  aria-selected={tab === t.id}
+                  onClick={() => setTab(t.id)}
+                  className={cn(
+                    'min-h-12 whitespace-nowrap rounded-full border px-5 font-display uppercase tracking-wide',
+                    tab === t.id
+                      ? 'border-primary bg-primary text-on-primary'
+                      : 'border-border bg-card text-text hover:bg-card-hover',
+                  )}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
           ))}
         </div>
       )}

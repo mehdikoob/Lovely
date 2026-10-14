@@ -42,6 +42,22 @@ export function moveItem(
     .map(({ id: itemId, sort_order }) => ({ id: itemId, sort_order }))
 }
 
+// Onglets de la saisie ------------------------------------------------------------
+
+/** Catégorie dont l'onglet regroupe aussi les offres temporaires en cours. */
+export const OFFERS_CATEGORY_NAME = 'Offre'
+
+/**
+ * Onglets de la saisie sur 3 lignes fixes (`picker_row`), dans l'ordre de `sort_order` :
+ * 1 = Crousty, Burgers, Salades, Box, P'tit Bou ; 2 = buckets ; 3 = Desserts, Boissons, Frites, Offre.
+ * Les lignes vides sont omises.
+ */
+export function pickerRows<T extends Sortable & { picker_row: number }>(categories: readonly T[]): T[][] {
+  return [1, 2, 3]
+    .map((row) => sortByOrder(categories.filter((c) => c.picker_row === row)))
+    .filter((r) => r.length > 0)
+}
+
 // Offres temporaires --------------------------------------------------------------
 
 export type OfferStatus = 'inactive' | 'upcoming' | 'running' | 'expired'

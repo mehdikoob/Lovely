@@ -133,6 +133,7 @@ export type Database = {
           created_at: string
           id: string
           name: string
+          picker_row: number
           sort_order: number
           updated_at: string
           vat_delivery_id: string | null
@@ -144,6 +145,7 @@ export type Database = {
           created_at?: string
           id?: string
           name: string
+          picker_row?: number
           sort_order?: number
           updated_at?: string
           vat_delivery_id?: string | null
@@ -155,6 +157,7 @@ export type Database = {
           created_at?: string
           id?: string
           name?: string
+          picker_row?: number
           sort_order?: number
           updated_at?: string
           vat_delivery_id?: string | null
