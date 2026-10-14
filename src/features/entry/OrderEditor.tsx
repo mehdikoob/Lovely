@@ -107,18 +107,8 @@ export function OrderEditor({ state, onChange, ctx, catalog, reference, readOnly
 
       <PaymentSection state={state} onChange={onChange} reference={reference} total={summary.total_cents} readOnly={readOnly} />
 
+      {/* Pas de statut à choisir : une commande saisie est une commande servie (décision du gérant). */}
       <div className="space-y-3">
-        <Segmented
-          label="Statut"
-          size="sm"
-          disabled={readOnly}
-          value={state.status === 'cancelled' ? 'cancelled' : 'served'}
-          options={[
-            { value: 'served', label: 'Servie' },
-            { value: 'cancelled', label: 'Commande annulée' },
-          ]}
-          onChange={(status) => onChange((prev) => ({ ...prev, status }))}
-        />
         <input
           type="text"
           placeholder="Note (facultatif)"
