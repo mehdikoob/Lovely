@@ -189,3 +189,39 @@ export function monthlyTotals(purchases: readonly Pick<Purchase, 'purchase_date'
   }
   return totals
 }
+
+// Produits habituels ----------------------------------------------------------------------------
+
+export type PurchasePreset = {
+  name: string
+  /** Prix TTC unitaire du dernier achat (arrondi au centime si l'ancien total ne tombait pas juste). */
+  unitCents: Cents
+  stockItemId: string | null
+  supplier: string | null
+}
+
+/**
+ * Produits déjà achetés, pour les ressaisir en un geste : dernier prix unitaire, stock et fournisseur
+ * du dernier achat (non annulé) de chaque produit, noms regroupés sans casse ni accents, triés par nom.
+ */
+export function purchasePresets(history: readonly Purchase[]): PurchasePreset[] {
+  const latest = new Map<string, Purchase>()
+  for (const p of sortPurchases(history.filter(isActivePurchase))) {
+    const key = normalizeText(p.product_name)
+    if (!latest.has(key)) latest.set(key, p)
+  }
+  return [...latest.values()]
+    .map((p) => ({
+      name: p.product_name.trim(),
+      unitCents: unitPriceFromTotal(p.total_ttc_cents, p.quantity).unitCents,
+      stockItemId: p.stock_item_id,
+      supplier: p.supplier,
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'fr'))
+}
+
+/** Produit habituel correspondant à un nom saisi (casse et accents ignorés), ou null. */
+export function findPreset(presets: readonly PurchasePreset[], name: string): PurchasePreset | null {
+  const key = normalizeText(name)
+  return key === '' ? null : (presets.find((p) => normalizeText(p.name) === key) ?? null)
+}

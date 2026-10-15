@@ -1,13 +1,16 @@
-import { useId, useState, type FormEvent } from 'react'
+import { useId, useMemo, useState, type FormEvent } from 'react'
 import { Alert, Button, Dialog, Field, SelectField, TextAreaField } from '@/components/ui'
 import { formatAmountInput, formatEuros, parseEuros } from '@/domain/money'
 import {
+  findPreset,
   knownProductNames,
   knownSuppliers,
+  purchasePresets,
   purchaseTotal,
   suggestStockItem,
   unitPriceFromTotal,
   type Purchase,
+  type PurchasePreset,
 } from '@/domain/purchases'
 import { pathErrors } from '@/domain/schemas/common'
 import { purchaseSchema, type PurchaseForm } from '@/domain/schemas/purchases'
@@ -20,6 +23,8 @@ import { useCancelPurchase, useSavePurchase } from './usePurchases'
  * Saisie ou correction d'un achat : nom, prix TTC unitaire, quantité ; le total est calculé
  * (prix unitaire × quantité). L'article de stock (canettes, bouteilles…) est proposé
  * automatiquement d'après le nom, quelle que soit la marque.
+ * Produit habituel : le choisir pré-remplit nom, prix du dernier achat, stock et fournisseur ;
+ * il ne reste que la quantité.
  */
 export function PurchaseDialog({
   purchase,
@@ -52,13 +57,33 @@ export function PurchaseDialog({
   const cancel = useCancelPurchase()
   const productsListId = useId()
   const suppliersListId = useId()
+  const quantityId = useId()
+  const presets = useMemo(() => purchasePresets(history), [history])
+  const [presetName, setPresetName] = useState('')
+
+  /** Pré-remplit depuis un produit habituel (prix modifiable), puis place le curseur sur la quantité. */
+  function applyPreset(preset: PurchasePreset) {
+    setPresetName(preset.name)
+    setLegacyTotal(null)
+    setForm((f) => ({
+      ...f,
+      product_name: preset.name,
+      unit_price: formatAmountInput(preset.unitCents),
+      supplier: f.supplier || preset.supplier || '',
+    }))
+    setStockItemId(preset.stockItemId ?? suggestStockItem(preset.name, stockItems.data ?? [], history) ?? '')
+    setStockTouched(true)
+    setTimeout(() => document.getElementById(quantityId)?.focus(), 0)
+  }
 
   const set = (key: keyof PurchaseForm) => (e: { target: { value: string } }) => {
     const value = e.target.value
     if (key === 'unit_price' || key === 'quantity') setLegacyTotal(null)
     setForm((f) => ({ ...f, [key]: value }))
-    if (key === 'product_name' && !stockTouched) {
-      setStockItemId(suggestStockItem(value, stockItems.data ?? [], history) ?? '')
+    if (key === 'product_name') {
+      // Nom modifié à la main : ce n'est plus le produit habituel choisi dans la liste.
+      setPresetName((current) => (findPreset(presets, value)?.name === current ? current : ''))
+      if (!stockTouched) setStockItemId(suggestStockItem(value, stockItems.data ?? [], history) ?? '')
     }
   }
 
@@ -116,6 +141,28 @@ export function PurchaseDialog({
         {error && <Alert tone="danger">{errorMessage(error)}</Alert>}
         {cancelled && <Alert tone="info">Achat annulé : il n'est plus compté dans les totaux. Rétablis-le pour le modifier.</Alert>}
 
+        {purchase === null && presets.length > 0 && (
+          <SelectField
+            label="Produit habituel"
+            options={[
+              { value: '', label: '— Nouveau produit —' },
+              ...presets.map((p) => ({ value: p.name, label: `${p.name} · ${formatEuros(p.unitCents)}` })),
+            ]}
+            value={presetName}
+            onChange={(e) => {
+              const preset = presets.find((p) => p.name === e.target.value)
+              if (preset) applyPreset(preset)
+              else {
+                setPresetName('')
+                setForm((f) => ({ ...f, product_name: '', unit_price: '' }))
+                setStockTouched(false)
+                setStockItemId('')
+              }
+            }}
+            disabled={cancelled}
+          />
+        )}
+
         <Field
           label="Nom du produit"
           value={form.product_name}
@@ -144,6 +191,7 @@ export function PurchaseDialog({
             disabled={cancelled}
           />
           <Field
+            id={quantityId}
             label="Quantité"
             inputMode="numeric"
             value={form.quantity}

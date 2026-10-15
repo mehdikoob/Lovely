@@ -178,3 +178,21 @@ describe('vision annuelle', () => {
     expect(totals.reduce((a, b) => a + b, 0)).toBe(3549)
   })
 })
+
+describe('produits habituels', () => {
+  it('dernier prix unitaire, stock et fournisseur de chaque produit', async () => {
+    const { purchasePresets, findPreset } = await import('./purchases')
+    const presets = purchasePresets([
+      purchase({ product_name: 'Coca Bouteille', total_ttc_cents: 1790, quantity: 10, purchase_date: '2026-10-01', stock_item_id: 'i-bout', supplier: 'Metro' }),
+      purchase({ product_name: 'coca bouteille', total_ttc_cents: 1850, quantity: 10, purchase_date: '2026-10-15', stock_item_id: 'i-bout', supplier: 'Promocash' }),
+      purchase({ product_name: 'Coca Bouteille', total_ttc_cents: 9999, quantity: 1, purchase_date: '2026-10-16', cancelled_at: '2026-10-16T00:00:00Z' }),
+      purchase({ product_name: 'Dada', total_ttc_cents: 1590, quantity: 24, purchase_date: '2026-10-14', stock_item_id: 'i-can' }),
+    ])
+    expect(presets).toEqual([
+      { name: 'coca bouteille', unitCents: 185, stockItemId: 'i-bout', supplier: 'Promocash' },
+      { name: 'Dada', unitCents: 66, stockItemId: 'i-can', supplier: null },
+    ])
+    expect(findPreset(presets, 'COCA BOUTEILLE ')?.unitCents).toBe(185)
+    expect(findPreset(presets, 'Fanta')).toBeNull()
+  })
+})
