@@ -89,15 +89,20 @@ describe('suivi des achats', () => {
 })
 
 describe('formulaire d’achat', () => {
-  const base = { purchase_date: '2026-10-14', product_name: ' Bouteille 7Up ', supplier: '', unit_price: '1,79', quantity: '24', note: '' }
+  const base = { purchase_date: '2026-10-14', product_name: ' Bouteille 7Up ', supplier: '', price_source: 'unit' as const, price: '1,79', quantity: '24', note: '' }
 
   it('prix unitaire × quantité : total calculé', () => {
     const r = purchaseSchema.safeParse(base)
-    expect(r.success && r.data).toMatchObject({ product_name: 'Bouteille 7Up', unit_price: 179, quantity: 24, total: 4296 })
+    expect(r.success && r.data).toMatchObject({ product_name: 'Bouteille 7Up', price: 179, quantity: 24, total: 4296 })
+  })
+
+  it('total de la ligne saisi tel quel (pack de 24 canettes à 12,99 €)', () => {
+    const r = purchaseSchema.safeParse({ ...base, price_source: 'total', price: '12,99' })
+    expect(r.success && r.data).toMatchObject({ total: 1299, quantity: 24 })
   })
 
   it('refuse un prix nul, une quantité décimale ou vide', () => {
-    expect(purchaseSchema.safeParse({ ...base, unit_price: '0' }).success).toBe(false)
+    expect(purchaseSchema.safeParse({ ...base, price: '0' }).success).toBe(false)
     expect(purchaseSchema.safeParse({ ...base, quantity: '2,5' }).success).toBe(false)
     expect(purchaseSchema.safeParse({ ...base, quantity: '' }).success).toBe(false)
     expect(purchaseSchema.safeParse({ ...base, product_name: '  ' }).success).toBe(false)
@@ -206,5 +211,20 @@ describe('produits habituels (« Mes produits »)', () => {
       .toMatchObject({ kind: 'update', id: 'pp-3', unit_price_cents: 100, active: true })
     expect(learnFromPurchase(products, { product_name: ' Pains burger ', total_ttc_cents: 1400, quantity: 28, stock_item_id: 'i-pain', supplier: 'Metro' }))
       .toEqual({ kind: 'insert', name: 'Pains burger', unit_price_cents: 50, stock_item_id: 'i-pain', supplier: 'Metro' })
+  })
+})
+
+describe('saisie comme sur le ticket', () => {
+  it('prix unitaire saisi : total calculé (10 bouteilles à 1,79 € = 17,90 €)', async () => {
+    const { totalFromPrice, linkedPriceText } = await import('./purchases')
+    expect(totalFromPrice('unit', 179, 10)).toBe(1790)
+    expect(linkedPriceText('unit', 179, 10)).toBe('17,90')
+  })
+
+  it('total saisi : prix unitaire calculé (24 canettes pour 12,99 € = 0,5413 €)', async () => {
+    const { totalFromPrice, linkedPriceText } = await import('./purchases')
+    expect(totalFromPrice('total', 1299, 24)).toBe(1299)
+    expect(linkedPriceText('total', 1299, 24)).toBe('0,5413')
+    expect(linkedPriceText('total', 1560, 24)).toBe('0,65')
   })
 })

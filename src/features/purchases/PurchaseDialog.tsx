@@ -1,30 +1,40 @@
 import { useId, useMemo, useState, type FormEvent } from 'react'
-import { Alert, Button, Dialog, Field, SelectField, TextAreaField } from '@/components/ui'
+import { Alert, Button, Dialog, Field, SelectField, TextAreaField, cn } from '@/components/ui'
 import { formatAmountInput, formatEuros, parseEuros } from '@/domain/money'
 import {
   findPreset,
   knownProductNames,
   knownSuppliers,
+  linkedPriceText,
   presetsFromProducts,
-  purchaseTotal,
   suggestStockItem,
-  unitPriceFromTotal,
+  totalFromPrice,
+  type PriceSource,
   type Purchase,
   type PurchasePreset,
 } from '@/domain/purchases'
 import { pathErrors } from '@/domain/schemas/common'
-import { purchaseSchema, type PurchaseForm } from '@/domain/schemas/purchases'
+import { purchaseSchema } from '@/domain/schemas/purchases'
 import { todayIso } from '@/lib/dates'
 import { errorMessage } from '@/lib/errors'
 import { useStockItems } from '@/features/stock/useStock'
 import { useDeletePurchase, usePurchaseProducts, useSavePurchase } from './usePurchases'
 
+type Prices = { source: PriceSource; unit: string; total: string }
+
+/** Recalcule la case non saisie à partir de celle que le gérant a remplie. */
+function linkPrices(prices: Prices, quantityText: string): Prices {
+  const qty = /^\d+$/.test(quantityText.trim()) ? Number(quantityText.trim()) : 0
+  const typed = parseEuros(prices.source === 'unit' ? prices.unit : prices.total)
+  const linked = typed !== null && typed > 0 && qty > 0 ? linkedPriceText(prices.source, typed, qty) : ''
+  return prices.source === 'unit' ? { ...prices, total: linked } : { ...prices, unit: linked }
+}
+
 /**
- * Saisie ou correction d'un achat : nom, prix TTC unitaire, quantité ; le total est calculé
- * (prix unitaire × quantité). L'article de stock (canettes, bouteilles…) est proposé
- * automatiquement d'après le nom, quelle que soit la marque.
- * Produit habituel : le choisir pré-remplit nom, prix du dernier achat, stock et fournisseur ;
- * il ne reste que la quantité.
+ * Nouvel achat « comme sur le ticket » : produit, quantité, puis le prix tel qu'il est écrit —
+ * à l'unité OU total de la ligne ; l'autre case se calcule. Un produit habituel pré-remplit
+ * nom, prix, stock et fournisseur : il ne reste que la quantité. Date, fournisseur et note
+ * sont repliés dans « Plus de détails ».
  */
 export function PurchaseDialog({
   purchase,
@@ -36,21 +46,23 @@ export function PurchaseDialog({
   onClose: () => void
 }) {
   const [purchaseId] = useState(() => purchase?.id ?? crypto.randomUUID())
-  // Ancien achat saisi au total (ex. 11,99 € pour 24) : on garde ce total tant que prix et quantité ne changent pas.
-  const [legacyTotal, setLegacyTotal] = useState<number | null>(() =>
-    purchase && !unitPriceFromTotal(purchase.total_ttc_cents, purchase.quantity).exact ? purchase.total_ttc_cents : null,
-  )
-  const [form, setForm] = useState<PurchaseForm>(() => ({
+  const [form, setForm] = useState(() => ({
     purchase_date: purchase?.purchase_date ?? todayIso(),
     product_name: purchase?.product_name ?? '',
     supplier: purchase?.supplier ?? '',
-    unit_price: purchase ? formatAmountInput(unitPriceFromTotal(purchase.total_ttc_cents, purchase.quantity).unitCents) : '',
     quantity: purchase ? String(purchase.quantity) : '',
     note: purchase?.note ?? '',
   }))
+  // Achat existant : on repart du total payé (exact), le prix unitaire s'en déduit.
+  const [prices, setPrices] = useState<Prices>(() =>
+    purchase
+      ? linkPrices({ source: 'total', unit: '', total: formatAmountInput(purchase.total_ttc_cents) }, String(purchase.quantity))
+      : { source: 'unit', unit: '', total: '' },
+  )
   const [stockItemId, setStockItemId] = useState(purchase?.stock_item_id ?? '')
   // Tant que le gérant n'a pas choisi lui-même, l'article de stock suit le nom saisi.
   const [stockTouched, setStockTouched] = useState(purchase !== null)
+  const [showDetails, setShowDetails] = useState(() => !!(purchase?.supplier || purchase?.note))
   const [errors, setErrors] = useState<Record<string, string>>({})
   const stockItems = useStockItems()
   const save = useSavePurchase()
@@ -65,39 +77,44 @@ export function PurchaseDialog({
   /** Pré-remplit depuis un produit habituel (prix modifiable), puis place le curseur sur la quantité. */
   function applyPreset(preset: PurchasePreset) {
     setPresetName(preset.name)
-    setLegacyTotal(null)
-    setForm((f) => ({
-      ...f,
-      product_name: preset.name,
-      unit_price: formatAmountInput(preset.unitCents),
-      supplier: f.supplier || preset.supplier || '',
-    }))
+    setForm((f) => ({ ...f, product_name: preset.name, supplier: f.supplier || preset.supplier || '' }))
+    setPrices(linkPrices({ source: 'unit', unit: formatAmountInput(preset.unitCents), total: '' }, form.quantity))
     setStockItemId(preset.stockItemId ?? suggestStockItem(preset.name, stockItems.data ?? [], history) ?? '')
     setStockTouched(true)
     setTimeout(() => document.getElementById(quantityId)?.focus(), 0)
   }
 
-  const set = (key: keyof PurchaseForm) => (e: { target: { value: string } }) => {
-    const value = e.target.value
-    if (key === 'unit_price' || key === 'quantity') setLegacyTotal(null)
-    setForm((f) => ({ ...f, [key]: value }))
-    if (key === 'product_name') {
-      // Nom modifié à la main : ce n'est plus le produit habituel choisi dans la liste.
-      setPresetName((current) => (findPreset(presets, value)?.name === current ? current : ''))
-      if (!stockTouched) setStockItemId(suggestStockItem(value, stockItems.data ?? [], history) ?? '')
-    }
+  function setName(value: string) {
+    setForm((f) => ({ ...f, product_name: value }))
+    setPresetName((current) => (findPreset(presets, value)?.name === current ? current : ''))
+    if (!stockTouched) setStockItemId(suggestStockItem(value, stockItems.data ?? [], history) ?? '')
   }
 
-  // Total affiché en direct (même calcul que l'enregistrement : src/domain/purchases).
-  const unit = parseEuros(form.unit_price)
+  function setQuantity(value: string) {
+    setForm((f) => ({ ...f, quantity: value }))
+    setPrices((p) => linkPrices(p, value))
+  }
+
+  function setPrice(source: PriceSource, value: string) {
+    setPrices(linkPrices({ source, unit: source === 'unit' ? value : '', total: source === 'total' ? value : '' }, form.quantity))
+  }
+
+  // Total payé affiché en direct (même calcul que l'enregistrement : src/domain/purchases).
   const qty = /^\d+$/.test(form.quantity.trim()) ? Number(form.quantity.trim()) : 0
-  const total = legacyTotal ?? (unit !== null && unit > 0 && qty > 0 ? purchaseTotal(unit, qty) : null)
+  const typed = parseEuros(prices.source === 'unit' ? prices.unit : prices.total)
+  const total = typed !== null && typed > 0 && qty > 0 ? totalFromPrice(prices.source, typed, qty) : null
 
   function onSubmit(e: FormEvent) {
     e.preventDefault()
-    const parsed = purchaseSchema.safeParse(form)
+    const parsed = purchaseSchema.safeParse({
+      ...form,
+      price_source: prices.source,
+      price: prices.source === 'unit' ? prices.unit : prices.total,
+    })
     if (!parsed.success) {
-      setErrors(pathErrors(parsed.error))
+      const errs = pathErrors(parsed.error)
+      setErrors(errs)
+      if (errs.purchase_date || errs.supplier || errs.note) setShowDetails(true)
       return
     }
     setErrors({})
@@ -109,7 +126,7 @@ export function PurchaseDialog({
         purchase_date: v.purchase_date,
         product_name: v.product_name,
         supplier: v.supplier || null,
-        total_ttc_cents: legacyTotal ?? v.total,
+        total_ttc_cents: v.total,
         quantity: v.quantity,
         note: v.note || null,
         stock_item_id: stockItemId || null,
@@ -120,6 +137,11 @@ export function PurchaseDialog({
 
   const error = save.error ?? remove.error
   const stockItem = (stockItems.data ?? []).find((i) => i.id === stockItemId)
+  const priceInput = (source: PriceSource) =>
+    cn(
+      'block w-full min-h-touch rounded-card border px-4 text-lg tabular focus:outline-none focus:ring-2 focus:ring-primary',
+      prices.source === source ? 'border-primary bg-bg' : 'border-border bg-card text-muted',
+    )
 
   return (
     <Dialog
@@ -153,7 +175,8 @@ export function PurchaseDialog({
               if (preset) applyPreset(preset)
               else {
                 setPresetName('')
-                setForm((f) => ({ ...f, product_name: '', unit_price: '' }))
+                setForm((f) => ({ ...f, product_name: '' }))
+                setPrices({ source: 'unit', unit: '', total: '' })
                 setStockTouched(false)
                 setStockItemId('')
               }
@@ -165,10 +188,10 @@ export function PurchaseDialog({
           label="Nom du produit"
           value={form.product_name}
           error={errors.product_name}
-          onChange={set('product_name')}
+          onChange={(e) => setName(e.target.value)}
           list={productsListId}
           autoComplete="off"
-          placeholder="ex. Bouteille 7Up"
+          placeholder="ex. Canette Coca"
         />
         <datalist id={productsListId}>
           {knownProductNames(history).map((n) => (
@@ -176,35 +199,48 @@ export function PurchaseDialog({
           ))}
         </datalist>
 
-        <div className="grid grid-cols-2 gap-4">
-          <Field
-            label="Prix TTC unitaire (€)"
-            inputMode="decimal"
-            value={form.unit_price}
-            error={errors.unit_price}
-            onChange={set('unit_price')}
-            placeholder="1,79"
-            className="tabular"
-          />
-          <Field
-            id={quantityId}
-            label="Quantité"
-            inputMode="numeric"
-            value={form.quantity}
-            error={errors.quantity}
-            onChange={set('quantity')}
-            placeholder="24"
-            className="tabular"
-          />
+        <Field
+          id={quantityId}
+          label="Quantité"
+          inputMode="numeric"
+          value={form.quantity}
+          error={errors.quantity}
+          onChange={(e) => setQuantity(e.target.value)}
+          placeholder="24"
+          className="tabular"
+        />
+
+        <div className="space-y-1.5">
+          <p className="text-sm font-medium text-muted">Prix, comme sur le ticket : remplis l'une des deux cases</p>
+          <div className="grid grid-cols-2 gap-3">
+            <label className="space-y-1">
+              <span className="block text-xs text-muted">Prix à l'unité (€)</span>
+              <input
+                inputMode="decimal"
+                placeholder="1,79"
+                value={prices.unit}
+                onChange={(e) => setPrice('unit', e.target.value)}
+                className={priceInput('unit')}
+              />
+            </label>
+            <label className="space-y-1">
+              <span className="block text-xs text-muted">Total de la ligne (€)</span>
+              <input
+                inputMode="decimal"
+                placeholder="12,99"
+                value={prices.total}
+                onChange={(e) => setPrice('total', e.target.value)}
+                className={priceInput('total')}
+              />
+            </label>
+          </div>
+          {errors.price && <p className="text-sm text-primary">{errors.price}</p>}
         </div>
 
         <div className="flex items-baseline justify-between rounded-card bg-primary-soft px-4 py-3" aria-live="polite">
-          <span className="text-sm font-medium text-on-primary-soft">Total TTC (calculé)</span>
+          <span className="text-sm font-medium text-on-primary-soft">Total payé</span>
           <span className="tabular text-2xl font-semibold text-on-primary-soft">{total === null ? '—' : formatEuros(total)}</span>
         </div>
-        {legacyTotal !== null && (
-          <p className="text-xs text-muted">Total d'origine conservé ; il sera recalculé si tu changes le prix ou la quantité.</p>
-        )}
 
         <SelectField
           label="Stock"
@@ -224,23 +260,48 @@ export function PurchaseDialog({
           </p>
         )}
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Date d'achat" type="date" value={form.purchase_date} error={errors.purchase_date} onChange={set('purchase_date')} />
-          <Field
-            label="Fournisseur (facultatif)"
-            value={form.supplier}
-            error={errors.supplier}
-            onChange={set('supplier')}
-            list={suppliersListId}
-            autoComplete="off"
-          />
-          <datalist id={suppliersListId}>
-            {knownSuppliers(history).map((n) => (
-              <option key={n} value={n} />
-            ))}
-          </datalist>
+        <div className="space-y-3">
+          <button
+            type="button"
+            className="text-sm text-muted underline underline-offset-2"
+            aria-expanded={showDetails}
+            onClick={() => setShowDetails((v) => !v)}
+          >
+            {showDetails ? 'Moins de détails' : `Plus de détails (date${form.purchase_date === todayIso() ? " : aujourd'hui" : ''}, fournisseur, note)`}
+          </button>
+          {showDetails && (
+            <>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field
+                  label="Date d'achat"
+                  type="date"
+                  value={form.purchase_date}
+                  error={errors.purchase_date}
+                  onChange={(e) => setForm((f) => ({ ...f, purchase_date: e.target.value }))}
+                />
+                <Field
+                  label="Fournisseur (facultatif)"
+                  value={form.supplier}
+                  error={errors.supplier}
+                  onChange={(e) => setForm((f) => ({ ...f, supplier: e.target.value }))}
+                  list={suppliersListId}
+                  autoComplete="off"
+                />
+                <datalist id={suppliersListId}>
+                  {knownSuppliers(history).map((n) => (
+                    <option key={n} value={n} />
+                  ))}
+                </datalist>
+              </div>
+              <TextAreaField
+                label="Note (facultatif)"
+                value={form.note}
+                error={errors.note}
+                onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))}
+              />
+            </>
+          )}
         </div>
-        <TextAreaField label="Note (facultatif)" value={form.note} error={errors.note} onChange={set('note')} />
 
         {purchase && (
           <Button

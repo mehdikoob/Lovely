@@ -31,7 +31,12 @@ const unitFormatter = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 2,
 
 /** 3 317 → « 0,3317 € » ; 6 500 → « 0,65 € » (2 à 4 décimales). */
 export function formatUnitCost(tenThousandths: number): string {
-  return `${unitFormatter.format(tenThousandths / 10_000).replace(/[  ]/g, ' ')} €`
+  return `${formatUnitAmount(tenThousandths)} €`
+}
+
+/** 3 317 → « 0,3317 » : prix unitaire sans symbole (case de saisie). */
+export function formatUnitAmount(tenThousandths: number): string {
+  return unitFormatter.format(tenThousandths / 10_000).replace(/[  ]/g, ' ')
 }
 
 /** Prix unitaire d'un lot, prêt à afficher : 199 c pour 6 → « 0,3317 € ». */
@@ -250,4 +255,26 @@ export function learnFromPurchase(
     }
   }
   return { kind: 'insert', name: purchase.product_name.trim(), unit_price_cents: unit, stock_item_id: purchase.stock_item_id, supplier: purchase.supplier }
+}
+
+// Saisie « comme sur le ticket » ------------------------------------------------------------------
+
+/** Case remplie par le gérant : prix à l'unité, ou total de la ligne du ticket. */
+export type PriceSource = 'unit' | 'total'
+
+/** Total payé : prix unitaire × quantité, ou total de la ligne tel qu'écrit sur le ticket. */
+export function totalFromPrice(source: PriceSource, priceCents: Cents, quantity: number): Cents {
+  return source === 'unit' ? purchaseTotal(priceCents, quantity) : priceCents
+}
+
+/**
+ * Texte de l'autre case, calculée : le total (« 17,90 ») si on a saisi le prix unitaire,
+ * le prix unitaire (« 0,5413 », 2 à 4 décimales) si on a saisi le total.
+ */
+export function linkedPriceText(source: PriceSource, priceCents: Cents, quantity: number): string {
+  if (source === 'unit') {
+    const total = purchaseTotal(priceCents, quantity)
+    return `${Math.floor(total / 100)},${String(total % 100).padStart(2, '0')}`
+  }
+  return formatUnitAmount(unitCostTenThousandths(priceCents, quantity))
 }
