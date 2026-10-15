@@ -11,6 +11,15 @@ describe('csv', () => {
     expect(csvCell(3)).toBe('3')
   })
 
+  it('neutralise les formules de tableur sans toucher aux montants négatifs', () => {
+    expect(csvCell('=HYPERLINK("http://x")')).toBe(`"'=HYPERLINK(""http://x"")"`)
+    expect(csvCell('+33 6 00')).toBe("'+33 6 00")
+    expect(csvCell('@SOMME(A1)')).toBe("'@SOMME(A1)")
+    expect(csvCell('-cmd')).toBe("'-cmd")
+    expect(csvCell('-2,50')).toBe('-2,50')
+    expect(csvCell(-3)).toBe('-3')
+  })
+
   it('produit un fichier UTF-8 avec BOM, point-virgule et CRLF', () => {
     const csv = toCsv({ headers: ['Date', 'Montant'], rows: [['13/10/2026', '6,50']] })
     expect(csv).toBe('﻿Date;Montant\r\n13/10/2026;6,50\r\n')

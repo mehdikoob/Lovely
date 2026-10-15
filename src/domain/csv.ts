@@ -15,7 +15,9 @@ const BOM = '﻿'
 /** Échappe une cellule : guillemets si elle contient ; " ou un retour à la ligne. */
 export function csvCell(value: CsvCell): string {
   if (value === null || value === undefined) return ''
-  const text = String(value)
+  // Injection de formule (tableur) : un texte commençant par = + @ ou - (hors nombre) est neutralisé par une apostrophe.
+  const raw = String(value)
+  const text = typeof value === 'string' && /^([=+@\t\r]|-(?![\d,.]))/.test(raw) ? `'${raw}` : raw
   return /[";\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
 }
 
