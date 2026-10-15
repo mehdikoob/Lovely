@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Invitation O'81</title>
+</head>
+<body style="margin:0; padding:0; background-color:#FFFFFF;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#FFFFFF;">
+  <tr>
+    <td align="center" style="padding:32px 16px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:520px;">
+
+        <!-- Logo -->
+        <tr>
+          <td align="center" style="padding:0 0 24px 0;">
+            <img src="https://o81.vercel.app/logo-o81-dark.png" width="180" height="70" alt="O'81" style="display:block; width:180px; height:auto; border:0;">
+          </td>
+        </tr>
+
+        <!-- Carte -->
+        <tr>
+          <td style="background-color:#F7F3EC; border:1px solid #E6DFD3; border-radius:16px; padding:32px 28px; font-family:Arial, Helvetica, sans-serif; color:#221A1E;">
+
+            <p style="margin:0 0 8px 0; font-size:13px; letter-spacing:2px; text-transform:uppercase; color:#C8195A; font-weight:bold;">Invitation</p>
+            <h1 style="margin:0 0 20px 0; font-family:'Arial Narrow', Arial, Helvetica, sans-serif; font-size:26px; line-height:1.2; text-transform:uppercase; color:#221A1E;">
+              Vous êtes invité à rejoindre O'81
+            </h1>
+
+            <p style="margin:0 0 14px 0; font-size:16px; line-height:1.55;">
+              Bonjour{{ if .Data.display_name }} {{ .Data.display_name }}{{ end }},
+            </p>
+            <p style="margin:0 0 14px 0; font-size:16px; line-height:1.55;">
+              Vous avez été invité à devenir <strong>administrateur</strong> de l'outil de suivi des ventes du restaurant <strong>O'81</strong>.
+            </p>
+            <p style="margin:0 0 26px 0; font-size:16px; line-height:1.55;">
+              Pour activer votre compte, choisissez votre mot de passe en cliquant sur le bouton ci-dessous.
+            </p>
+
+            <!-- Bouton -->
+            <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center">
+              <tr>
+                <td align="center" bgcolor="#E01F5A" style="border-radius:999px;">
+                  <a href="{{ .ConfirmationURL }}" style="display:inline-block; padding:15px 32px; font-family:Arial, Helvetica, sans-serif; font-size:16px; font-weight:bold; letter-spacing:1px; text-transform:uppercase; color:#FFFFFF; text-decoration:none; border-radius:999px;">
+                    Activer mon compte
+                  </a>
+                </td>
+              </tr>
+            </table>
+
+            <p style="margin:26px 0 0 0; font-size:13px; line-height:1.5; color:#656969;">
+              Votre identifiant de connexion : <strong style="color:#221A1E;">{{ .Email }}</strong><br>
+              Ce lien est personnel et ne fonctionne qu'une seule fois. S'il a expiré, demandez une nouvelle invitation.
+            </p>
+          </td>
+        </tr>
+
+        <!-- Pied -->
+        <tr>
+          <td align="center" style="padding:20px 8px 0 8px; font-family:Arial, Helvetica, sans-serif; font-size:12px; line-height:1.5; color:#656969;">
+            Vous ne vous attendiez pas à cette invitation ? Ignorez simplement cet e-mail.<br>
+            O'81 · Mazamet
+          </td>
+        </tr>
+
+      </table>
+    </td>
+  </tr>
+</table>
+</body>
+</html>

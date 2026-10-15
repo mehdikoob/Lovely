@@ -244,10 +244,10 @@ otp_expiry = 3600
 # admin_email = "admin@email.com"
 # sender_name = "Admin"
 
-# Uncomment to customize email template
-# [auth.email.template.invite]
-# subject = "You have been invited"
-# content_path = "./supabase/templates/invite.html"
+# Modèle de l'e-mail d'invitation O'81 (à recopier dans le tableau de bord Supabase pour la production)
+[auth.email.template.invite]
+subject = "Invitation : rejoignez O'81 en tant qu'administrateur"
+content_path = "./supabase/templates/invite.html"
 
 # Uncomment to customize notification email template
 # [auth.email.notification.password_changed]
