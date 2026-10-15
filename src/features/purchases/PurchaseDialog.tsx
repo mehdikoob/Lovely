@@ -5,7 +5,7 @@ import {
   findPreset,
   knownProductNames,
   knownSuppliers,
-  purchasePresets,
+  presetsFromProducts,
   purchaseTotal,
   suggestStockItem,
   unitPriceFromTotal,
@@ -17,7 +17,7 @@ import { purchaseSchema, type PurchaseForm } from '@/domain/schemas/purchases'
 import { todayIso } from '@/lib/dates'
 import { errorMessage } from '@/lib/errors'
 import { useStockItems } from '@/features/stock/useStock'
-import { useCancelPurchase, useSavePurchase } from './usePurchases'
+import { useCancelPurchase, usePurchaseProducts, useSavePurchase } from './usePurchases'
 
 /**
  * Saisie ou correction d'un achat : nom, prix TTC unitaire, quantité ; le total est calculé
@@ -58,7 +58,8 @@ export function PurchaseDialog({
   const productsListId = useId()
   const suppliersListId = useId()
   const quantityId = useId()
-  const presets = useMemo(() => purchasePresets(history), [history])
+  const products = usePurchaseProducts()
+  const presets = useMemo(() => presetsFromProducts(products.data ?? []), [products.data])
   const [presetName, setPresetName] = useState('')
 
   /** Pré-remplit depuis un produit habituel (prix modifiable), puis place le curseur sur la quantité. */

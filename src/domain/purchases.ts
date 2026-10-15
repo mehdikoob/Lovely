@@ -190,38 +190,64 @@ export function monthlyTotals(purchases: readonly Pick<Purchase, 'purchase_date'
   return totals
 }
 
-// Produits habituels ----------------------------------------------------------------------------
+// Produits habituels (« Mes produits ») ------------------------------------------------------
 
 export type PurchasePreset = {
+  id: string
   name: string
-  /** Prix TTC unitaire du dernier achat (arrondi au centime si l'ancien total ne tombait pas juste). */
+  /** Prix TTC unitaire habituel (celui du dernier achat, ou saisi dans « Mes produits »). */
   unitCents: Cents
   stockItemId: string | null
   supplier: string | null
 }
 
-/**
- * Produits déjà achetés, pour les ressaisir en un geste : dernier prix unitaire, stock et fournisseur
- * du dernier achat (non annulé) de chaque produit, noms regroupés sans casse ni accents, triés par nom.
- */
-export function purchasePresets(history: readonly Purchase[]): PurchasePreset[] {
-  const latest = new Map<string, Purchase>()
-  for (const p of sortPurchases(history.filter(isActivePurchase))) {
-    const key = normalizeText(p.product_name)
-    if (!latest.has(key)) latest.set(key, p)
-  }
-  return [...latest.values()]
-    .map((p) => ({
-      name: p.product_name.trim(),
-      unitCents: unitPriceFromTotal(p.total_ttc_cents, p.quantity).unitCents,
-      stockItemId: p.stock_item_id,
-      supplier: p.supplier,
-    }))
+export type PurchaseProductRow = {
+  id: string
+  name: string
+  unit_price_cents: Cents
+  stock_item_id: string | null
+  supplier: string | null
+  active: boolean
+}
+
+/** Produits proposés dans « Produit habituel » : les produits actifs de « Mes produits », par nom. */
+export function presetsFromProducts(products: readonly PurchaseProductRow[]): PurchasePreset[] {
+  return products
+    .filter((p) => p.active)
+    .map((p) => ({ id: p.id, name: p.name.trim(), unitCents: p.unit_price_cents, stockItemId: p.stock_item_id, supplier: p.supplier }))
     .sort((a, b) => a.name.localeCompare(b.name, 'fr'))
 }
 
 /** Produit habituel correspondant à un nom saisi (casse et accents ignorés), ou null. */
-export function findPreset(presets: readonly PurchasePreset[], name: string): PurchasePreset | null {
+export function findPreset<T extends { name: string }>(presets: readonly T[], name: string): T | null {
   const key = normalizeText(name)
   return key === '' ? null : (presets.find((p) => normalizeText(p.name) === key) ?? null)
+}
+
+export type ProductUpsert =
+  | { kind: 'insert'; name: string; unit_price_cents: Cents; stock_item_id: string | null; supplier: string | null }
+  | { kind: 'update'; id: string; unit_price_cents: Cents; stock_item_id: string | null; supplier: string | null; active: true }
+
+/**
+ * Ce qu'un achat apprend à « Mes produits » : le produit de même nom (casse et accents ignorés) prend
+ * le prix unitaire, le stock et le fournisseur de cet achat (et redevient actif) ; sinon il est créé.
+ * Le fournisseur connu est gardé si l'achat n'en indique pas.
+ */
+export function learnFromPurchase(
+  products: readonly PurchaseProductRow[],
+  purchase: { product_name: string; total_ttc_cents: Cents; quantity: number; stock_item_id: string | null; supplier: string | null },
+): ProductUpsert {
+  const unit = Math.max(1, unitPriceFromTotal(purchase.total_ttc_cents, purchase.quantity).unitCents)
+  const existing = findPreset(products, purchase.product_name)
+  if (existing) {
+    return {
+      kind: 'update',
+      id: existing.id,
+      unit_price_cents: unit,
+      stock_item_id: purchase.stock_item_id,
+      supplier: purchase.supplier ?? existing.supplier,
+      active: true,
+    }
+  }
+  return { kind: 'insert', name: purchase.product_name.trim(), unit_price_cents: unit, stock_item_id: purchase.stock_item_id, supplier: purchase.supplier }
 }

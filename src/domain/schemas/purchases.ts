@@ -29,3 +29,20 @@ export const purchaseSchema = z.object({
 }).transform((v) => ({ ...v, total: purchaseTotal(v.unit_price, v.quantity) }))
 
 export type PurchaseForm = z.input<typeof purchaseSchema>
+
+/** Produit habituel (« Mes produits ») : nom, prix TTC unitaire, stock et fournisseur facultatifs. */
+export const purchaseProductSchema = z.object({
+  name: requiredText('Nom du produit', 120),
+  unit_price: z.string().transform((value, ctx) => {
+    const cents = parseEuros(value)
+    if (cents === null || cents <= 0) {
+      ctx.addIssue({ code: 'custom', message: 'Prix invalide (ex. 1,79)' })
+      return z.NEVER
+    }
+    return cents
+  }),
+  stock_item_id: z.string(),
+  supplier: z.string().trim().max(80, { error: '80 caractères maximum' }),
+})
+
+export type PurchaseProductForm = z.input<typeof purchaseProductSchema>

@@ -179,20 +179,32 @@ describe('vision annuelle', () => {
   })
 })
 
-describe('produits habituels', () => {
-  it('dernier prix unitaire, stock et fournisseur de chaque produit', async () => {
-    const { purchasePresets, findPreset } = await import('./purchases')
-    const presets = purchasePresets([
-      purchase({ product_name: 'Coca Bouteille', total_ttc_cents: 1790, quantity: 10, purchase_date: '2026-10-01', stock_item_id: 'i-bout', supplier: 'Metro' }),
-      purchase({ product_name: 'coca bouteille', total_ttc_cents: 1850, quantity: 10, purchase_date: '2026-10-15', stock_item_id: 'i-bout', supplier: 'Promocash' }),
-      purchase({ product_name: 'Coca Bouteille', total_ttc_cents: 9999, quantity: 1, purchase_date: '2026-10-16', cancelled_at: '2026-10-16T00:00:00Z' }),
-      purchase({ product_name: 'Dada', total_ttc_cents: 1590, quantity: 24, purchase_date: '2026-10-14', stock_item_id: 'i-can' }),
-    ])
-    expect(presets).toEqual([
-      { name: 'coca bouteille', unitCents: 185, stockItemId: 'i-bout', supplier: 'Promocash' },
-      { name: 'Dada', unitCents: 66, stockItemId: 'i-can', supplier: null },
-    ])
-    expect(findPreset(presets, 'COCA BOUTEILLE ')?.unitCents).toBe(185)
+describe('produits habituels (« Mes produits »)', () => {
+  const products = [
+    { id: 'pp-1', name: 'Coca Bouteille', unit_price_cents: 185, stock_item_id: 'i-bout', supplier: 'Metro', active: true },
+    { id: 'pp-2', name: 'Dada', unit_price_cents: 66, stock_item_id: 'i-can', supplier: null, active: true },
+    { id: 'pp-3', name: 'Ancien produit', unit_price_cents: 100, stock_item_id: null, supplier: null, active: false },
+  ]
+
+  it('liste déroulante : produits actifs, triés par nom', async () => {
+    const { presetsFromProducts, findPreset } = await import('./purchases')
+    const presets = presetsFromProducts(products)
+    expect(presets.map((p) => p.name)).toEqual(['Coca Bouteille', 'Dada'])
+    expect(findPreset(presets, ' coca BOUTEILLE')?.unitCents).toBe(185)
     expect(findPreset(presets, 'Fanta')).toBeNull()
+  })
+
+  it('un achat met à jour le prix du produit connu (fournisseur gardé s’il n’est pas indiqué)', async () => {
+    const { learnFromPurchase } = await import('./purchases')
+    expect(learnFromPurchase(products, { product_name: 'coca bouteille', total_ttc_cents: 2340, quantity: 12, stock_item_id: 'i-bout', supplier: null }))
+      .toEqual({ kind: 'update', id: 'pp-1', unit_price_cents: 195, stock_item_id: 'i-bout', supplier: 'Metro', active: true })
+  })
+
+  it('un produit retiré redevient actif s’il est racheté ; un nouveau produit est créé', async () => {
+    const { learnFromPurchase } = await import('./purchases')
+    expect(learnFromPurchase(products, { product_name: 'Ancien produit', total_ttc_cents: 600, quantity: 6, stock_item_id: null, supplier: null }))
+      .toMatchObject({ kind: 'update', id: 'pp-3', unit_price_cents: 100, active: true })
+    expect(learnFromPurchase(products, { product_name: ' Pains burger ', total_ttc_cents: 1400, quantity: 28, stock_item_id: 'i-pain', supplier: 'Metro' }))
+      .toEqual({ kind: 'insert', name: 'Pains burger', unit_price_cents: 50, stock_item_id: 'i-pain', supplier: 'Metro' })
   })
 })

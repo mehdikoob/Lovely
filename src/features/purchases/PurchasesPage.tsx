@@ -6,13 +6,15 @@ import { formatEuros } from '@/domain/money'
 import { formatDate, formatMonth, todayIso } from '@/lib/dates'
 import { errorMessage } from '@/lib/errors'
 import { matchesSearch } from '@/lib/text'
+import { ProductsPanel } from './ProductsPanel'
 import { PurchaseDialog } from './PurchaseDialog'
 import { usePurchases } from './usePurchases'
 
-type View = 'achats' | 'couts'
+type View = 'achats' | 'produits' | 'couts'
 
 const VIEWS = [
   { value: 'achats', label: 'Liste des achats' },
+  { value: 'produits', label: 'Mes produits' },
   { value: 'couts', label: 'Coût par article' },
 ] as const
 
@@ -138,7 +140,9 @@ export function PurchasesPage() {
         />
       </div>
 
-      {view === 'achats' ? (
+      {view === 'produits' ? (
+        <ProductsPanel search={search} />
+      ) : view === 'achats' ? (
         visible.length === 0 ? (
           <Card>
             <p className="text-muted">

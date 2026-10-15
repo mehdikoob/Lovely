@@ -1024,6 +1024,39 @@ export type Database = {
         }
         Relationships: []
       }
+      purchase_products: {
+        Row: {
+          active: boolean
+          created_at: string
+          id: string
+          name: string
+          stock_item_id: string | null
+          supplier: string | null
+          unit_price_cents: number
+          updated_at: string
+        }
+        Insert: {
+          active?: boolean
+          created_at?: string
+          id?: string
+          name: string
+          stock_item_id?: string | null
+          supplier?: string | null
+          unit_price_cents: number
+          updated_at?: string
+        }
+        Update: {
+          active?: boolean
+          created_at?: string
+          id?: string
+          name?: string
+          stock_item_id?: string | null
+          supplier?: string | null
+          unit_price_cents?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
       purchases: {
         Row: {
           cancelled_at: string | null

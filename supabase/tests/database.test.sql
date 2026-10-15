@@ -641,6 +641,33 @@ begin
 end;
 $$;
 
+-- =============================================================================
+-- 10. « Mes produits » (produits achetés régulièrement)
+-- =============================================================================
+
+create function tests.test_18_purchase_products() returns setof text language plpgsql as $$
+declare
+  v_id uuid := gen_random_uuid();
+begin
+  return next is(
+    tests.try_as(tests.admin(), format(
+      'insert into public.purchase_products (id, name, unit_price_cents) values (%L, %L, 50)', v_id, 'Pains burger test')),
+    'OK', 'gérant : ajoute un produit habituel');
+  return next matches(
+    tests.try_as(tests.admin(), $q$insert into public.purchase_products (name, unit_price_cents) values (' PAINS burger test ', 60)$q$),
+    'duplicate key', 'un seul produit par nom (casse et espaces ignorés)');
+  return next matches(
+    tests.try_as(tests.admin(), $q$insert into public.purchase_products (name, unit_price_cents) values ('Gratuit', 0)$q$),
+    'check constraint', 'prix nul refusé');
+  return next is(tests.rows_as(tests.admin(), format('update public.purchase_products set unit_price_cents = 55, active = false where id = %L', v_id)),
+    1::bigint, 'gérant : modifie le prix et retire le produit');
+  return next is(tests.rows_as(tests.admin(), format('delete from public.purchase_products where id = %L', v_id)),
+    0::bigint, 'gérant : un produit se retire, il ne se supprime pas (RLS)');
+  return next is(tests.rows_as(tests.employee(), 'select * from public.purchase_products'), 0::bigint, 'employé : ne voit aucun produit');
+  return next matches(tests.try_as(null, 'select * from public.purchase_products'), 'permission denied', 'anonyme : refusé');
+end;
+$$;
+
 select * from runtests('tests'::name, '^test_');
 
 rollback;
