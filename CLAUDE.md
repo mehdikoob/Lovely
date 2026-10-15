@@ -67,6 +67,7 @@ Le gérant n'utilise ni Uber Eats ni Deliveroo (décision du 14/10/2026) : page 
 - Accès aux données : `src/services/catalog.service.ts`. Hooks React Query : `features/catalog/useCatalog.ts`. Toute mutation invalide la clé `['catalog']`.
 - On ne supprime jamais un produit, une catégorie ou une variante déjà enregistrés : on les désactive. Les prix sont historisés automatiquement par la base.
 - Pages chargées à la demande (`lazy` dans `src/app/router.tsx`).
+- Après une mise en production, un onglet ouvert réclame les fichiers de l'ancienne version (« Failed to fetch dynamically imported module ») : `src/lib/staleBundle.ts` recharge la page une fois (au plus toutes les 30 s), via `errorElement: <RouteError />` sur les routes et l'événement `vite:preloadError` dans `main.tsx`. `vercel.json` ne réécrit plus `/assets/*` vers index.html (un fichier disparu répond 404).
 
 ## Saisie du jour (`/saisie`)
 - Calculs : `src/domain/order.ts` (totaux par type de ligne, remise, paiements), `src/domain/vat.ts` (HT/TVA, taux par mode de vente), `src/domain/sync.ts` (file d'attente et fusion).

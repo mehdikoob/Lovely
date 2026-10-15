@@ -6,17 +6,20 @@ import { ResetPasswordPage } from '@/features/auth/ResetPasswordPage'
 import { PublicOnly, RequireManager } from '@/features/auth/guards'
 import { AppLayout } from './layouts/AppLayout'
 import { NotFoundPage } from './NotFoundPage'
+import { RouteError } from './RouteError'
 import { ROUTES } from './routes'
 
 export const router = createBrowserRouter([
   {
     element: <AuthRoot />,
+    errorElement: <RouteError />,
     children: [
       { path: ROUTES.login, element: <PublicOnly><LoginPage /></PublicOnly> },
       { path: ROUTES.forgotPassword, element: <PublicOnly><ForgotPasswordPage /></PublicOnly> },
       { path: ROUTES.resetPassword, element: <ResetPasswordPage /> },
       {
         element: <RequireManager><AppLayout /></RequireManager>,
+        errorElement: <RouteError />,
         children: [
           {
             index: true,
