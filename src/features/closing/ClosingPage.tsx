@@ -253,9 +253,7 @@ function SalesSummary({ data, revenue }: { data: ClosingData; revenue: number })
   const s = data.summary
   const items = [
     { label: 'Commandes', value: String(s?.order_count ?? 0), money: false },
-    { label: 'Offerts (valeur)', value: s?.free_value_cents ?? 0, money: true },
     { label: 'Remises', value: s?.discount_cents ?? 0, money: true },
-    { label: 'Annulations (valeur)', value: s?.cancelled_value_cents ?? 0, money: true },
   ]
   return (
     <Card className="space-y-3">

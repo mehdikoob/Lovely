@@ -287,9 +287,7 @@ function DashboardContent({ data, period, today, settings, stale }: ContentProps
       </div>
 
       <div className="grid gap-3 sm:grid-cols-3">
-        <SmallTile label="Offerts (valeur)" cents={current.free_value_cents} previous={previous.free_value_cents} />
         <SmallTile label="Remises" cents={current.discount_cents} previous={previous.discount_cents} />
-        <SmallTile label="Annulations (valeur)" cents={current.cancelled_value_cents} previous={previous.cancelled_value_cents} />
       </div>
     </div>
   )

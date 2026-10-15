@@ -210,15 +210,10 @@ function LineRow({ line, supplementLines, onChange, ctx, catalog, readOnly }: Li
               {menuLabel} +{formatEuros(line.menu_supplement_cents)}
             </Chip>
           )}
-          {isProductLine && (
-            <Chip
-              active={line.line_type !== 'sale'}
-              onClick={() =>
-                onChange((prev) => setLineType(prev, line.id, line.line_type === 'sale' ? 'free' : line.line_type === 'free' ? 'cancellation' : 'sale'),
-                )
-              }
-            >
-              {line.line_type === 'sale' ? 'Vente' : line.line_type === 'free' ? 'Offert' : 'Annulé'}
+          {/* Plus de choix Vente / Offert / Annulé (gérant, 16/10/2026) : une ligne héritée d'une ancienne commande peut seulement être remise en vente. */}
+          {isProductLine && muted && (
+            <Chip active={false} onClick={() => onChange((prev) => setLineType(prev, line.id, 'sale'))}>
+              Remettre en vente
             </Chip>
           )}
           {hasOptions && (
