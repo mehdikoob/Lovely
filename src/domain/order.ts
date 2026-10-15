@@ -144,6 +144,10 @@ export function summarizeOrder(lines: readonly DraftLine[], status: OrderStatus 
   }
 }
 
+/** Remise fidélité : 5 % de la commande, un seul bouton (gérant, 16/10/2026). */
+export const LOYALTY_DISCOUNT_BP = 500
+export const LOYALTY_DISCOUNT_NAME = 'Remise fidélité 5 %'
+
 /**
  * Remise en pourcentage → montant en centimes, sur la base des ventes de la commande.
  * `percentBp` en points de base (10 % = 1000), arrondi au centime.

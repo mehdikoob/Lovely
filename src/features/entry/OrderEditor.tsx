@@ -13,7 +13,8 @@ import {
 import type { CatalogData } from '@/services/catalog.service'
 import type { EntryReference } from '@/services/entry.service'
 import {
-  addDiscount,
+  hasLoyaltyDiscount,
+  toggleLoyaltyDiscount,
   addSupplement,
   removeLine,
   setLineType,
@@ -93,7 +94,14 @@ export function OrderEditor({ state, onChange, ctx, catalog, reference, readOnly
       )}
 
       {!readOnly && state.lines.some((l) => l.line_type === 'sale' || l.line_type === 'promo') && (
-        <DiscountForm onApply={(d) => onChange((prev) => addDiscount(prev, d, newId))} />
+        <Button
+          variant={hasLoyaltyDiscount(state) ? 'primary' : 'secondary'}
+          size="md"
+          aria-pressed={hasLoyaltyDiscount(state)}
+          onClick={() => onChange((prev) => toggleLoyaltyDiscount(prev, newId))}
+        >
+          {hasLoyaltyDiscount(state) ? '✓ Remise Fidélité −5 %' : 'Remise Fidélité'}
+        </Button>
       )}
 
       <div className="flex items-end justify-between gap-3 border-t border-border pt-3">
@@ -287,69 +295,6 @@ function Chip({ active, onClick, children }: { active?: boolean; onClick: () => 
     >
       {children}
     </button>
-  )
-}
-
-// Remise -----------------------------------------------------------------------------------------
-
-function DiscountForm({ onApply }: { onApply: (d: { kind: 'amount'; cents: number } | { kind: 'percent'; bp: number }) => void }) {
-  const [open, setOpen] = useState(false)
-  const [value, setValue] = useState('')
-  const [unit, setUnit] = useState<'amount' | 'percent'>('amount')
-  const [invalid, setInvalid] = useState(false)
-
-  if (!open) {
-    return (
-      <Button variant="secondary" size="md" onClick={() => setOpen(true)}>
-        + Remise
-      </Button>
-    )
-  }
-
-  function apply() {
-    const cents = parseEuros(value)
-    if (cents === null || cents <= 0 || (unit === 'percent' && cents > 10000)) {
-      setInvalid(true)
-      return
-    }
-    onApply(unit === 'amount' ? { kind: 'amount', cents } : { kind: 'percent', bp: cents })
-    setOpen(false)
-    setValue('')
-    setInvalid(false)
-  }
-
-  return (
-    <div className="flex flex-wrap items-center gap-2 rounded-card border border-border p-2">
-      <input
-        type="text"
-        inputMode="decimal"
-        aria-label="Valeur de la remise"
-        aria-invalid={invalid || undefined}
-        placeholder={unit === 'amount' ? '1,50' : '10'}
-        value={value}
-        onChange={(e) => setValue(e.target.value)}
-        className={cn(
-          'tabular min-h-12 w-24 rounded-card border bg-bg px-3 text-lg focus:outline-none focus:ring-2 focus:ring-primary',
-          invalid ? 'border-primary' : 'border-border',
-        )}
-      />
-      <Segmented
-        label="Unité de remise"
-        size="sm"
-        value={unit}
-        options={[
-          { value: 'amount', label: '€' },
-          { value: 'percent', label: '%' },
-        ]}
-        onChange={setUnit}
-      />
-      <Button size="md" onClick={apply}>
-        Appliquer
-      </Button>
-      <Button variant="ghost" size="md" onClick={() => setOpen(false)}>
-        Annuler
-      </Button>
-    </div>
   )
 }
 

@@ -6,6 +6,8 @@
 import {
   computeLines,
   discountFromPercent,
+  LOYALTY_DISCOUNT_BP,
+  LOYALTY_DISCOUNT_NAME,
   resolvePayments,
   summarizeOrder,
   type Channel,
@@ -205,6 +207,38 @@ export function addDiscount(
     vat_rate_bp: refRate,
   }
   return { ...state, lines: [...state.lines, line] }
+}
+
+const isLoyaltyLine = (l: DraftLine) => l.line_type === 'discount' && l.product_name === LOYALTY_DISCOUNT_NAME
+
+export const hasLoyaltyDiscount = (state: EditorState) => state.lines.some(isLoyaltyLine)
+
+/** Montant de la remise fidélité pour les lignes actuelles (hors remises). */
+function loyaltyCents(state: EditorState): number {
+  const base = summarizeOrder(state.lines.filter((l) => l.line_type !== 'discount')).sales_cents
+  return discountFromPercent(base, LOYALTY_DISCOUNT_BP)
+}
+
+/** Bouton « Remise Fidélité » : ajoute la remise de 5 % à la commande, ou la retire si elle y est déjà. */
+export function toggleLoyaltyDiscount(state: EditorState, newId: () => string): EditorState {
+  if (hasLoyaltyDiscount(state)) return { ...state, lines: state.lines.filter((l) => !isLoyaltyLine(l)) }
+  const added = addDiscount(state, { kind: 'percent', bp: LOYALTY_DISCOUNT_BP }, newId)
+  return {
+    ...added,
+    lines: added.lines.map((l, i) => (i === added.lines.length - 1 && l.line_type === 'discount' ? { ...l, product_name: LOYALTY_DISCOUNT_NAME } : l)),
+  }
+}
+
+/**
+ * Garde la remise fidélité égale à 5 % de la commande après chaque modification
+ * (produit ajouté, quantité, menu…). Retirée si la commande ne contient plus de vente.
+ */
+export function refreshLoyaltyDiscount(state: EditorState): EditorState {
+  if (!hasLoyaltyDiscount(state)) return state
+  const cents = loyaltyCents(state)
+  if (cents <= 0) return { ...state, lines: state.lines.filter((l) => !isLoyaltyLine(l)) }
+  if (state.lines.every((l) => !isLoyaltyLine(l) || l.unit_price_cents === cents)) return state
+  return { ...state, lines: state.lines.map((l) => (isLoyaltyLine(l) ? { ...l, unit_price_cents: cents } : l)) }
 }
 
 export function setQuantity(state: EditorState, lineId: string, quantity: number): EditorState {

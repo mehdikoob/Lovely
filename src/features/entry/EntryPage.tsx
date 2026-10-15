@@ -16,6 +16,7 @@ import {
   duplicateOrder,
   editorFromOrder,
   emptyEditor,
+  refreshLoyaltyDiscount,
   type EditorState,
 } from './editor'
 import { loadEditorDraft, saveEditorDraft } from './editorDraft'
@@ -68,7 +69,7 @@ export function EntryPage() {
   // Toujours calculé sur l'état le plus récent : deux appuis rapides ne s'écrasent pas.
   const updateEditor = useCallback((update: EditorUpdate) => {
     setSaveError(null)
-    setEditor((prev) => (prev ? update(prev) : prev))
+    setEditor((prev) => (prev ? refreshLoyaltyDiscount(update(prev)) : prev))
   }, [])
 
   const resetEditor = () => {

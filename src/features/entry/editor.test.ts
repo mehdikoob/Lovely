@@ -11,9 +11,12 @@ import {
   duplicateOrder,
   editorFromOrder,
   emptyEditor,
+  hasLoyaltyDiscount,
+  refreshLoyaltyDiscount,
   removeLine,
   setLineType,
   setQuantity,
+  toggleLoyaltyDiscount,
   toggleMenu,
   type PricingContext,
 } from './editor'
@@ -91,6 +94,25 @@ describe('éditeur de commande', () => {
     ])
     const r = buildPayload(s, newId)
     expect(r.ok && r.payload.payments[0]?.amount_cents).toBe(675)
+  })
+
+  it('Remise Fidélité : 5 % de la commande, recalculée à chaque modification, retirée au second appui', () => {
+    let s = addProduct(emptyEditor(newId, 'pm-cash'), crispy, ctx, newId)
+    s = toggleLoyaltyDiscount(s, newId)
+    expect(hasLoyaltyDiscount(s)).toBe(true)
+    expect(s.lines.map((l) => [l.line_type, l.product_name, l.unit_price_cents])).toEqual([
+      ['sale', 'Crispy', 650],
+      ['discount', 'Remise fidélité 5 %', 33],
+    ])
+    // Deux Crispy : 13,00 € → 0,65 € de remise
+    s = refreshLoyaltyDiscount(setQuantity(s, s.lines[0]!.id, 2))
+    expect(s.lines[1]?.unit_price_cents).toBe(65)
+    const r = buildPayload(s, newId)
+    expect(r.ok && r.payload.payments[0]?.amount_cents).toBe(1235)
+    // Commande vidée : la remise disparaît
+    expect(refreshLoyaltyDiscount(removeLine(s, s.lines[0]!.id)).lines).toEqual([])
+    // Second appui : retirée
+    expect(hasLoyaltyDiscount(toggleLoyaltyDiscount(s, newId))).toBe(false)
   })
 
   it('une remise ne dépasse pas les ventes', () => {
