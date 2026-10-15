@@ -131,8 +131,7 @@ export function DayOrdersList({ orders, readOnly, editingId, onEdit, onDuplicate
             <Amount cents={orderTotal(confirmDelete)} />
           </p>
           <p className="mt-2 text-sm text-muted">
-            La journée n'est pas encore validée : la commande sera définitivement retirée. Pour garder une trace,
-            préfère le statut « Commande annulée ».
+            La commande sera définitivement retirée de la journée (son numéro ne sera pas réutilisé).
           </p>
         </Dialog>
       )}
