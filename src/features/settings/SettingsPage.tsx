@@ -10,6 +10,7 @@ import type { EntryReference, PaymentMethod } from '@/services/entry.service'
 import { savePaymentMethod, setDefaultPaymentMethod, updateSettings } from '@/services/settings.service'
 import { entryKeys, useEntryReference } from '@/features/entry/useEntry'
 import { SupabaseStatus } from '@/features/system/SupabaseStatus'
+import { UsersSettings } from './UsersSettings'
 
 const KIND_LABELS: Record<PaymentMethod['kind'], string> = {
   cash: 'Espèces',
@@ -40,6 +41,7 @@ export function SettingsPage() {
         <>
           <CashSettings reference={reference.data} />
           <PaymentMethods reference={reference.data} />
+          <UsersSettings />
           <Card className="space-y-2">
             <h2 className="text-2xl">TVA</h2>
             <p className="text-sm text-muted">

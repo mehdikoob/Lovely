@@ -1,0 +1,156 @@
+import { useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Alert, Badge, Button, Card, Field } from '@/components/ui'
+import { displayNameSchema, inviteUserSchema } from '@/domain/schemas/users'
+import { pathErrors } from '@/domain/schemas/common'
+import { errorMessage } from '@/lib/errors'
+import { fetchUsers, inviteUser, renameUser, setUserActive, type AppUser } from '@/services/users.service'
+
+const usersKey = ['users'] as const
+
+function useUserMutation<T>(fn: (v: T) => Promise<void>) {
+  const queryClient = useQueryClient()
+  return useMutation({ mutationFn: fn, onSettled: () => queryClient.invalidateQueries({ queryKey: usersKey }) })
+}
+
+const lastSeen = (u: AppUser) =>
+  u.pending
+    ? 'Invitation envoyée, jamais connecté'
+    : `Dernière connexion : ${new Date(u.last_sign_in_at!).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Paris' })}`
+
+/** Utilisateurs : un seul rôle (administrateur). Invitation par e-mail, désactivation, nom affiché. */
+export function UsersSettings() {
+  const users = useQuery({ queryKey: usersKey, queryFn: fetchUsers })
+  const toggle = useUserMutation(({ id, active }: { id: string; active: boolean }) => setUserActive(id, active))
+
+  return (
+    <Card className="space-y-4">
+      <div>
+        <h2 className="text-2xl">Utilisateurs</h2>
+        <p className="text-sm text-muted">Rôle unique : administrateur. Chaque utilisateur a accès à toute l'application.</p>
+      </div>
+      {users.isError && <Alert tone="danger">{errorMessage(users.error)}</Alert>}
+      {toggle.isError && <Alert tone="danger">{errorMessage(toggle.error)}</Alert>}
+      {!users.data ? (
+        !users.isError && <p className="text-muted">Chargement…</p>
+      ) : (
+        <ul className="divide-y divide-border rounded-card border border-border">
+          {users.data.map((u) => (
+            <UserRow key={u.id} user={u} busy={toggle.isPending} onToggle={() => toggle.mutate({ id: u.id, active: !u.active })} />
+          ))}
+        </ul>
+      )}
+      <InviteForm />
+    </Card>
+  )
+}
+
+function UserRow({ user, busy, onToggle }: { user: AppUser; busy: boolean; onToggle: () => void }) {
+  const [editing, setEditing] = useState(false)
+  const [name, setName] = useState(user.display_name)
+  const [error, setError] = useState<string | undefined>()
+  const rename = useUserMutation((n: string) => renameUser(user.id, n))
+
+  function save() {
+    const parsed = displayNameSchema.safeParse(name)
+    if (!parsed.success) return setError(parsed.error.issues[0]?.message)
+    setError(undefined)
+    rename.mutate(parsed.data, { onSuccess: () => setEditing(false) })
+  }
+
+  return (
+    <li className="space-y-2 p-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="flex flex-wrap items-center gap-2">
+            <span className="font-medium">{user.display_name || user.email}</span>
+            {user.is_me && <Badge tone="accent">Moi</Badge>}
+            {!user.active && <Badge tone="danger">Désactivé</Badge>}
+          </p>
+          <p className="truncate text-sm text-muted">{user.email}</p>
+          <p className="text-xs text-muted">{lastSeen(user)}</p>
+        </div>
+        <span className="flex items-center gap-2">
+          {!editing && (
+            <Button variant="ghost" size="md" onClick={() => setEditing(true)}>
+              Renommer
+            </Button>
+          )}
+          {!user.is_me && (
+            <Button variant="secondary" size="md" disabled={busy} onClick={onToggle}>
+              {user.active ? 'Désactiver' : 'Réactiver'}
+            </Button>
+          )}
+        </span>
+      </div>
+      {editing && (
+        <div className="grid gap-2 sm:grid-cols-[1fr_auto_auto] sm:items-end">
+          <Field label="Nom affiché" value={name} error={error} onChange={(e) => setName(e.target.value)} />
+          <Button variant="secondary" size="md" disabled={rename.isPending} onClick={save}>
+            Enregistrer
+          </Button>
+          <Button
+            variant="ghost"
+            size="md"
+            onClick={() => {
+              setEditing(false)
+              setName(user.display_name)
+              setError(undefined)
+            }}
+          >
+            Annuler
+          </Button>
+        </div>
+      )}
+      {rename.isError && <Alert tone="danger">{errorMessage(rename.error)}</Alert>}
+    </li>
+  )
+}
+
+function InviteForm() {
+  const [form, setForm] = useState({ email: '', display_name: '' })
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  const [sentTo, setSentTo] = useState<string | undefined>()
+  const invite = useUserMutation((v: { email: string; display_name: string }) => inviteUser(v.email, v.display_name))
+
+  function send() {
+    const parsed = inviteUserSchema.safeParse(form)
+    if (!parsed.success) return setErrors(pathErrors(parsed.error))
+    setErrors({})
+    setSentTo(undefined)
+    invite.mutate(parsed.data, {
+      onSuccess: () => {
+        setSentTo(parsed.data.email)
+        setForm({ email: '', display_name: '' })
+      },
+    })
+  }
+
+  return (
+    <div className="space-y-3 border-t border-border pt-4">
+      <h3 className="font-display text-xl uppercase">Inviter un administrateur</h3>
+      <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+        <Field
+          label="E-mail"
+          type="email"
+          autoComplete="off"
+          value={form.email}
+          error={errors.email}
+          onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
+        />
+        <Field
+          label="Nom affiché (facultatif)"
+          value={form.display_name}
+          error={errors.display_name}
+          onChange={(e) => setForm((f) => ({ ...f, display_name: e.target.value }))}
+        />
+        <Button variant="secondary" disabled={invite.isPending} onClick={send}>
+          Envoyer l'invitation
+        </Button>
+      </div>
+      <p className="text-sm text-muted">La personne reçoit un e-mail avec un lien pour choisir son mot de passe.</p>
+      {invite.isError && <Alert tone="danger">{errorMessage(invite.error)}</Alert>}
+      {sentTo && <Alert tone="success">Invitation envoyée à {sentTo}.</Alert>}
+    </div>
+  )
+}
