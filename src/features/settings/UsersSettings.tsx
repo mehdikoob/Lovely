@@ -4,7 +4,7 @@ import { Alert, Badge, Button, Card, Field } from '@/components/ui'
 import { displayNameSchema, inviteUserSchema } from '@/domain/schemas/users'
 import { pathErrors } from '@/domain/schemas/common'
 import { errorMessage } from '@/lib/errors'
-import { fetchUsers, inviteUser, renameUser, setUserActive, type AppUser } from '@/services/users.service'
+import { deleteUser, fetchUsers, inviteUser, renameUser, setUserActive, type AppUser } from '@/services/users.service'
 
 const usersKey = ['users'] as const
 
@@ -18,7 +18,11 @@ const lastSeen = (u: AppUser) =>
     ? 'Invitation envoyée, jamais connecté'
     : `Dernière connexion : ${new Date(u.last_sign_in_at!).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Paris' })}`
 
-/** Utilisateurs : un seul rôle (administrateur). Invitation par e-mail, désactivation, nom affiché. */
+/**
+ * Utilisateurs : un seul rôle (administrateur). Invitation par e-mail, désactivation, suppression, nom affiché.
+ * Toujours au moins un administrateur actif : on ne peut ni se désactiver ni se supprimer soi-même
+ * (et la base refuse de retirer le dernier).
+ */
 export function UsersSettings() {
   const users = useQuery({ queryKey: usersKey, queryFn: fetchUsers })
   const toggle = useUserMutation(({ id, active }: { id: string; active: boolean }) => setUserActive(id, active))
@@ -27,7 +31,9 @@ export function UsersSettings() {
     <Card className="space-y-4">
       <div>
         <h2 className="text-2xl">Utilisateurs</h2>
-        <p className="text-sm text-muted">Rôle unique : administrateur. Chaque utilisateur a accès à toute l'application.</p>
+        <p className="text-sm text-muted">
+          Rôle unique : administrateur. Chaque utilisateur a accès à toute l'application. Il y a toujours au moins un administrateur actif : tu ne peux ni désactiver ni supprimer ton propre compte.
+        </p>
       </div>
       {users.isError && <Alert tone="danger">{errorMessage(users.error)}</Alert>}
       {toggle.isError && <Alert tone="danger">{errorMessage(toggle.error)}</Alert>}
@@ -50,6 +56,8 @@ function UserRow({ user, busy, onToggle }: { user: AppUser; busy: boolean; onTog
   const [name, setName] = useState(user.display_name)
   const [error, setError] = useState<string | undefined>()
   const rename = useUserMutation((n: string) => renameUser(user.id, n))
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const remove = useUserMutation(() => deleteUser(user.id))
 
   function save() {
     const parsed = displayNameSchema.safeParse(name)
@@ -81,8 +89,29 @@ function UserRow({ user, busy, onToggle }: { user: AppUser; busy: boolean; onTog
               {user.active ? 'Désactiver' : 'Réactiver'}
             </Button>
           )}
+          {!user.is_me && !confirmDelete && (
+            <Button variant="ghost" size="md" onClick={() => setConfirmDelete(true)}>
+              Supprimer
+            </Button>
+          )}
         </span>
       </div>
+      {confirmDelete && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-primary/50 p-3">
+          <p className="text-sm">
+            Supprimer définitivement le compte <strong>{user.email}</strong> ? Il ne pourra plus se connecter. Les ventes et achats qu'il a saisis sont conservés.
+          </p>
+          <span className="flex gap-2">
+            <Button size="md" disabled={remove.isPending} onClick={() => remove.mutate()}>
+              Supprimer définitivement
+            </Button>
+            <Button variant="ghost" size="md" onClick={() => setConfirmDelete(false)}>
+              Annuler
+            </Button>
+          </span>
+        </div>
+      )}
+      {remove.isError && <Alert tone="danger">{errorMessage(remove.error)}</Alert>}
       {editing && (
         <div className="grid gap-2 sm:grid-cols-[1fr_auto_auto] sm:items-end">
           <Field label="Nom affiché" value={name} error={error} onChange={(e) => setName(e.target.value)} />

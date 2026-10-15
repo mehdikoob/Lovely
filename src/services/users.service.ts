@@ -19,6 +19,7 @@ type Action =
   | { action: 'invite'; email: string; display_name: string }
   | { action: 'set_active'; user_id: string; active: boolean }
   | { action: 'rename'; user_id: string; display_name: string }
+  | { action: 'delete'; user_id: string }
 
 /**
  * Appelle la fonction serveur `manage-users` (Supabase Edge Function) : la création et la
@@ -47,6 +48,10 @@ export async function inviteUser(email: string, display_name: string): Promise<v
 
 export async function setUserActive(user_id: string, active: boolean): Promise<void> {
   await call({ action: 'set_active', user_id, active })
+}
+
+export async function deleteUser(user_id: string): Promise<void> {
+  await call({ action: 'delete', user_id })
 }
 
 export async function renameUser(user_id: string, display_name: string): Promise<void> {

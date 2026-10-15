@@ -192,6 +192,33 @@ begin
 end;
 $$;
 
+create function tests.test_04b_user_deletion_keeps_one_admin() returns setof text language plpgsql as $$
+declare
+  v_other constant uuid := '00000000-0000-4000-8000-0000000000a2';
+begin
+  -- Seul administrateur actif : ni suppression, ni désactivation
+  update public.profiles set role = 'employee' where role = 'admin' and id <> tests.admin();
+  return next throws_ok(format('delete from auth.users where id = %L', tests.admin()),
+    'P0001', 'Impossible de retirer le dernier gérant actif', 'le dernier administrateur ne peut pas être supprimé');
+  return next throws_ok(format('update public.profiles set active = false where id = %L', tests.admin()),
+    'P0001', 'Impossible de retirer le dernier gérant actif', 'le dernier administrateur ne peut pas être désactivé');
+
+  -- Un second administrateur saisit une commande, puis son compte est supprimé : la commande reste
+  insert into auth.users (id, email, aud, role) values (v_other, 'second@o81.test', 'authenticated', 'authenticated');
+  update public.profiles set role = 'admin' where id = v_other;
+  return next is(tests.try_as(v_other, format(
+    'select public.save_order(%L::date, %L::jsonb, %L::jsonb, %L::jsonb)',
+    '2020-01-20', tests.order_json(gen_random_uuid()),
+    jsonb_build_array(tests.line(gen_random_uuid(), null, 'Crispy', 650)),
+    jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'payment_method_id', tests.cash(), 'amount_cents', 650)))),
+    'OK', 'le second administrateur enregistre une commande');
+  return next is((select count(*)::int from public.orders where created_by = v_other), 1, 'le second administrateur a saisi une commande');
+  return next lives_ok(format('delete from auth.users where id = %L', v_other), 'un administrateur qui a saisi des données peut être supprimé');
+  return next is((select count(*)::int from public.orders where created_by = v_other), 1, 'ses commandes sont conservées');
+  return next is((select count(*)::int from public.profiles where role = 'admin' and active), 1, 'il reste un administrateur actif');
+end;
+$$;
+
 -- =============================================================================
 -- 2. Cycle de vie des journées
 -- =============================================================================

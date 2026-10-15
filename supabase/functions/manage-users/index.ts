@@ -106,6 +106,18 @@ Deno.serve(async (req) => {
       return reply({ ok: true })
     }
 
+    // Suppression définitive du compte (jamais soi-même). Les ventes, achats, etc. qu'il a saisis restent.
+    // L'appelant étant lui-même administrateur actif, il en reste toujours au moins un ;
+    // la base le garantit aussi (trigger keep_one_admin).
+    if (action === 'delete') {
+      const userId = String(body.user_id ?? '')
+      if (!userId) return fail('Utilisateur manquant')
+      if (userId === caller.user.id) return fail('Tu ne peux pas supprimer ton propre compte')
+      const { error } = await admin.auth.admin.deleteUser(userId)
+      if (error) throw error
+      return reply({ ok: true })
+    }
+
     // Nom affiché
     if (action === 'rename') {
       const userId = String(body.user_id ?? '')
