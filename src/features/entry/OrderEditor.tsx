@@ -93,14 +93,10 @@ export function OrderEditor({ state, onChange, ctx, catalog, reference, readOnly
         </ul>
       )}
 
-      {!readOnly && state.lines.some((l) => l.line_type === 'sale' || l.line_type === 'promo') && (
-        <Button
-          variant={hasLoyaltyDiscount(state) ? 'primary' : 'secondary'}
-          size="md"
-          aria-pressed={hasLoyaltyDiscount(state)}
-          onClick={() => onChange((prev) => toggleLoyaltyDiscount(prev, newId))}
-        >
-          {hasLoyaltyDiscount(state) ? '✓ Remise Fidélité −5 %' : 'Remise Fidélité'}
+      {/* Remise fidélité : le bouton disparaît une fois appliquée ; on la retire avec « Retirer » sur sa ligne. */}
+      {!readOnly && !hasLoyaltyDiscount(state) && state.lines.some((l) => l.line_type === 'sale' || l.line_type === 'promo') && (
+        <Button variant="secondary" size="md" onClick={() => onChange((prev) => toggleLoyaltyDiscount(prev, newId))}>
+          Remise Fidélité
         </Button>
       )}
 
