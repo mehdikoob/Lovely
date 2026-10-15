@@ -17,7 +17,7 @@ import { purchaseSchema, type PurchaseForm } from '@/domain/schemas/purchases'
 import { todayIso } from '@/lib/dates'
 import { errorMessage } from '@/lib/errors'
 import { useStockItems } from '@/features/stock/useStock'
-import { useCancelPurchase, usePurchaseProducts, useSavePurchase } from './usePurchases'
+import { useDeletePurchase, usePurchaseProducts, useSavePurchase } from './usePurchases'
 
 /**
  * Saisie ou correction d'un achat : nom, prix TTC unitaire, quantité ; le total est calculé
@@ -54,7 +54,7 @@ export function PurchaseDialog({
   const [errors, setErrors] = useState<Record<string, string>>({})
   const stockItems = useStockItems()
   const save = useSavePurchase()
-  const cancel = useCancelPurchase()
+  const remove = useDeletePurchase()
   const productsListId = useId()
   const suppliersListId = useId()
   const quantityId = useId()
@@ -118,8 +118,7 @@ export function PurchaseDialog({
     )
   }
 
-  const cancelled = !!purchase?.cancelled_at
-  const error = save.error ?? cancel.error
+  const error = save.error ?? remove.error
   const stockItem = (stockItems.data ?? []).find((i) => i.id === stockItemId)
 
   return (
@@ -132,7 +131,7 @@ export function PurchaseDialog({
           <Button variant="secondary" className="flex-1" onClick={onClose}>
             Fermer
           </Button>
-          <Button type="submit" form="purchase-form" className="flex-1" disabled={save.isPending || cancelled}>
+          <Button type="submit" form="purchase-form" className="flex-1" disabled={save.isPending || remove.isPending}>
             Enregistrer
           </Button>
         </>
@@ -140,7 +139,6 @@ export function PurchaseDialog({
     >
       <form id="purchase-form" className="space-y-4" onSubmit={onSubmit} noValidate>
         {error && <Alert tone="danger">{errorMessage(error)}</Alert>}
-        {cancelled && <Alert tone="info">Achat annulé : il n'est plus compté dans les totaux. Rétablis-le pour le modifier.</Alert>}
 
         {purchase === null && presets.length > 0 && (
           <SelectField
@@ -160,7 +158,6 @@ export function PurchaseDialog({
                 setStockItemId('')
               }
             }}
-            disabled={cancelled}
           />
         )}
 
@@ -172,7 +169,6 @@ export function PurchaseDialog({
           list={productsListId}
           autoComplete="off"
           placeholder="ex. Bouteille 7Up"
-          disabled={cancelled}
         />
         <datalist id={productsListId}>
           {knownProductNames(history).map((n) => (
@@ -189,7 +185,6 @@ export function PurchaseDialog({
             onChange={set('unit_price')}
             placeholder="1,79"
             className="tabular"
-            disabled={cancelled}
           />
           <Field
             id={quantityId}
@@ -200,7 +195,6 @@ export function PurchaseDialog({
             onChange={set('quantity')}
             placeholder="24"
             className="tabular"
-            disabled={cancelled}
           />
         </div>
 
@@ -223,7 +217,6 @@ export function PurchaseDialog({
             setStockTouched(true)
             setStockItemId(e.target.value)
           }}
-          disabled={cancelled}
         />
         {stockItem && qty > 0 && (
           <p className="-mt-2 text-xs text-muted">
@@ -232,7 +225,7 @@ export function PurchaseDialog({
         )}
 
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Date d'achat" type="date" value={form.purchase_date} error={errors.purchase_date} onChange={set('purchase_date')} disabled={cancelled} />
+          <Field label="Date d'achat" type="date" value={form.purchase_date} error={errors.purchase_date} onChange={set('purchase_date')} />
           <Field
             label="Fournisseur (facultatif)"
             value={form.supplier}
@@ -240,7 +233,6 @@ export function PurchaseDialog({
             onChange={set('supplier')}
             list={suppliersListId}
             autoComplete="off"
-            disabled={cancelled}
           />
           <datalist id={suppliersListId}>
             {knownSuppliers(history).map((n) => (
@@ -248,16 +240,20 @@ export function PurchaseDialog({
             ))}
           </datalist>
         </div>
-        <TextAreaField label="Note (facultatif)" value={form.note} error={errors.note} onChange={set('note')} disabled={cancelled} />
+        <TextAreaField label="Note (facultatif)" value={form.note} error={errors.note} onChange={set('note')} />
 
         {purchase && (
           <Button
             variant="secondary"
             className="w-full"
-            disabled={cancel.isPending}
-            onClick={() => cancel.mutate({ id: purchase.id, cancelled: !cancelled }, { onSuccess: onClose })}
+            disabled={remove.isPending}
+            onClick={() => {
+              if (window.confirm(`Supprimer définitivement l'achat « ${purchase.product_name} » ? Il disparaîtra de la liste, des totaux, du stock et des exports.`)) {
+                remove.mutate(purchase.id, { onSuccess: onClose })
+              }
+            }}
           >
-            {cancelled ? 'Rétablir cet achat' : 'Annuler cet achat'}
+            Supprimer cet achat
           </Button>
         )}
       </form>

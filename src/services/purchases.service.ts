@@ -33,14 +33,9 @@ export async function savePurchase({ id, isNew, ...fields }: PurchaseInput): Pro
   else unwrap(await supabase.from('purchases').update(fields).eq('id', id))
 }
 
-/** Annule (ou rétablit) un achat : jamais de suppression. */
-export async function setPurchaseCancelled(id: string, cancelled: boolean): Promise<void> {
-  unwrap(
-    await supabase
-      .from('purchases')
-      .update({ cancelled_at: cancelled ? new Date().toISOString() : null })
-      .eq('id', id),
-  )
+/** Supprime définitivement un achat (décision du gérant : aucune trace d'un achat annulé). */
+export async function deletePurchase(id: string): Promise<void> {
+  unwrap(await supabase.from('purchases').delete().eq('id', id))
 }
 
 // « Mes produits » ------------------------------------------------------------------------------

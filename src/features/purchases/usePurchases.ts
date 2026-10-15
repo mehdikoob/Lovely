@@ -6,7 +6,7 @@ import {
   fetchPurchases,
   savePurchase,
   savePurchaseProduct,
-  setPurchaseCancelled,
+  deletePurchase,
   type PurchaseInput,
 } from '@/services/purchases.service'
 
@@ -53,10 +53,11 @@ export function useSavePurchaseProduct() {
   })
 }
 
-export function useCancelPurchase() {
+/** Supprime l'achat : il disparaît de la liste, des totaux, du stock et des exports. */
+export function useDeletePurchase() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, cancelled }: { id: string; cancelled: boolean }) => setPurchaseCancelled(id, cancelled),
+    mutationFn: deletePurchase,
     onSettled: () => invalidate(queryClient),
   })
 }

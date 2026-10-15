@@ -51,7 +51,7 @@ Le gérant n'utilise ni Uber Eats ni Deliveroo (décision du 14/10/2026) : page 
 - Le premier compte créé devient `admin`, les suivants `employee` (aucun accès en V1).
 - Vues `v_day_summary`, `v_day_payments`, `v_vat_by_rate`, `v_product_sales`, `v_order_sales` : elles font uniquement des sommes (`security_invoker`).
 - Tables `stock_items`, `stock_rules`, `stock_movements` : voir « Stock ». Table `charges` : voir « Charges ».
-- Table `purchases` (achats) : lecture, ajout et correction par le gérant ; jamais de suppression (pas de politique RLS + trigger `private.guard_purchases`), on annule via `cancelled_at`.
+- Table `purchases` (achats) : lecture, ajout, correction et **suppression réelle** par le gérant (décision du 16/10/2026 : un achat annulé ne laisse aucune trace ; plus d'annulation conservée). La colonne `cancelled_at` n'est plus alimentée par l'interface.
 
 ## Authentification
 - Supabase Auth, e-mail + mot de passe. Pas d'inscription dans l'app : le compte gérant se crée dans le tableau de bord Supabase, et les inscriptions y sont désactivées.

@@ -492,12 +492,11 @@ begin
     'l''auteur de l''achat est enregistré');
   return next is(tests.rows_as(tests.admin(), format('update public.purchases set quantity = 12 where id = %L', v_id)),
     1::bigint, 'gérant : corrige un achat');
-  return next is(tests.rows_as(tests.admin(), format('update public.purchases set cancelled_at = now() where id = %L', v_id)),
-    1::bigint, 'gérant : annule un achat');
+  return next is(tests.rows_as(tests.employee(), format('delete from public.purchases where id = %L', v_id)),
+    0::bigint, 'employé : ne peut pas supprimer un achat');
   return next is(tests.rows_as(tests.admin(), format('delete from public.purchases where id = %L', v_id)),
-    0::bigint, 'gérant : un achat ne peut pas être supprimé (RLS)');
-  return next throws_ok(format('delete from public.purchases where id = %L', v_id), 'P0001',
-    'Un achat ne peut pas être supprimé : l''annuler', 'même en contournant la RLS, la suppression est refusée (trigger)');
+    1::bigint, 'gérant : supprime un achat (aucune trace conservée)');
+  return next ok(not exists (select 1 from public.purchases where id = v_id), 'l''achat supprimé n''existe plus');
   return next matches(
     tests.try_as(tests.admin(), $q$insert into public.purchases (purchase_date, product_name, total_ttc_cents, quantity) values ('2020-01-15', 'Pain', 199, 0)$q$),
     'check constraint', 'quantité nulle refusée');
