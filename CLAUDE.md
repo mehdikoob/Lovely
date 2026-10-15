@@ -80,17 +80,17 @@ Le gérant n'utilise ni Uber Eats ni Deliveroo (décision du 14/10/2026) : page 
 ## Clôture, journées, paramètres
 - `/cloture?date=` : comptages, rapprochement en direct (`src/domain/reconciliation.ts` : théorique par moyen, écarts, seuil, conditions de validation), répartition des paiements des lots (RPC `set_day_payments`), validation, réouverture (`reopen_day`), ajustements (ajout seul, ventilation HT/TVA via `splitTtc`).
 - `/journees?mois=` : vue mensuelle (statuts, CA, pire écart) et verrouillage du mois (`lock_month`, mois terminé et sans brouillon).
-- `/parametres` : seuil d'écart, fond de caisse, moyens de paiement (défaut unique).
+- `/parametres` : seuil d'écart, fond de caisse, moyens de paiement (défaut unique). « Chèques vacances » (type `other`, 15/10/2026) : non rapproché en clôture, affiché sous son nom.
 - Plus de journal d'audit (décision du gérant, 15/10/2026) : table `audit_log`, triggers `*_audit` et page `/journal` supprimés, historique effacé. Ne pas les réintroduire sans demande. L'historique des prix (`price_history`) reste.
 - La file `outbox.ts` n'envoie qu'un lot à la fois (`flushOutbox` renvoie l'envoi en cours) et refait des passes pour les commandes ajoutées pendant l'envoi.
 
-## Achats (`/achats?mois=`)
-- Saisie manuelle des achats de marchandises, suivis en TTC : produit, prix TTC du lot, quantité (entier libre : pack de 6, 10, 24…), date, fournisseur et note facultatifs.
+## Achats (`/achats?annee=AAAA&mois=MM`)
+- Saisie manuelle des achats de marchandises, suivis en TTC : nom du produit, **prix TTC unitaire**, quantité (entier libre : pack de 6, 10, 24…) ; **Total TTC = prix unitaire × quantité**, calculé (`purchaseTotal`) et seul stocké (`total_ttc_cents`). Date, fournisseur et note facultatifs. Un ancien achat saisi au total non divisible garde son total tant que prix ou quantité ne changent pas (`unitPriceFromTotal`).
 - Prix unitaire = prix TTC du lot ÷ quantité : jamais saisi ni stocké, toujours calculé par `src/domain/purchases.ts` (dix-millièmes d'euro, affiché avec 2 à 4 décimales : 1,99 € ÷ 6 = 0,3317 €).
-- Vues : achats du mois (total TTC, recherche) et coût par article (dernier prix unitaire, moyenne pondérée, regroupement par nom sans casse ni accents).
+- Vision annuelle : cumul de l'année en premier, montant du mois en cours en secondaire, 12 mois cliquables pour filtrer (`monthlyTotals`). Vues : liste des achats (recherche) et coût par article (dernier prix unitaire, moyenne pondérée, regroupement par nom sans casse ni accents).
 - `vat_rate_bp` est prévu pour un suivi HT/TVA ultérieur ; vide pour l'instant. Export CSV « Achats de marchandises » dans `/exports`.
 - Données : `services/purchases.service.ts`, hooks `features/purchases/usePurchases.ts` (clé `['purchases']`).
-- Un achat peut être lié à un article de stock (`stock_item_id`) : sa quantité entre alors dans le stock.
+- Un achat peut être lié à un article de stock (`stock_item_id`) : sa quantité entre alors dans le stock, quelle que soit la marque (toutes les canettes dans Canettes, toutes les bouteilles dans Bouteilles). Article proposé automatiquement à la saisie (`suggestStockItem`) : dernier achat du même produit, sinon mot du nom (canette, bouteille, pain, emballage/barquette/sachet…).
 - Rubrique Sandwichs : en réflexion côté gérant, ne rien construire de définitif sans ses informations.
 
 ## Charges (`/charges?p=jour|semaine|mois|annee|periode&d=&du=&au=`)

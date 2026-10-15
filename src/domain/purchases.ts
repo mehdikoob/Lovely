@@ -128,3 +128,64 @@ export function knownSuppliers(purchases: readonly Purchase[]): string[] {
   }
   return [...seen.values()].sort((a, b) => a.localeCompare(b, 'fr'))
 }
+
+// Saisie : prix unitaire × quantité ---------------------------------------------------------------
+
+/** Total TTC d'un achat saisi au prix unitaire : 1,79 € × 24 = 42,96 €. */
+export function purchaseTotal(unitCents: Cents, quantity: number): Cents {
+  assertCents(unitCents)
+  if (!Number.isSafeInteger(quantity) || quantity <= 0) throw new Error(`Quantité invalide : ${quantity}`)
+  return unitCents * quantity
+}
+
+/**
+ * Prix unitaire à pré-remplir pour modifier un achat. `exact` = faux quand le total enregistré
+ * ne tombe pas juste au centime (ancien achat saisi au total : 11,99 € pour 24) : on garde alors
+ * le total tel quel tant que le prix ou la quantité ne sont pas modifiés.
+ */
+export function unitPriceFromTotal(totalCents: Cents, quantity: number): { unitCents: Cents; exact: boolean } {
+  return { unitCents: Math.round(totalCents / quantity), exact: totalCents % quantity === 0 }
+}
+
+// Regroupement du stock par type ------------------------------------------------------------------
+
+const STOCK_KEYWORDS: ReadonlyArray<{ item: string; words: readonly string[] }> = [
+  { item: 'canettes', words: ['canette', 'cannette', 'canettes', 'cannettes'] },
+  { item: 'bouteilles', words: ['bouteille', 'bouteilles'] },
+  { item: 'pains burger', words: ['pain', 'pains', 'bun', 'buns'] },
+  { item: 'emballages', words: ['emballage', 'emballages', 'barquette', 'barquettes', 'sachet', 'sachets', 'boite', 'boites', 'sac', 'sacs'] },
+]
+
+/**
+ * Article de stock proposé pour un achat, quelle que soit la marque : d'abord le dernier achat
+ * du même produit, sinon un mot du nom (« Bouteille 7Up » → Bouteilles, « Canette Coca » → Canettes).
+ */
+export function suggestStockItem(
+  productName: string,
+  items: ReadonlyArray<{ id: string; name: string }>,
+  history: ReadonlyArray<Pick<Purchase, 'product_name' | 'stock_item_id' | 'purchase_date' | 'created_at'>>,
+): string | null {
+  const key = normalizeText(productName)
+  if (key === '') return null
+  const previous = [...history]
+    .filter((p) => normalizeText(p.product_name) === key && p.stock_item_id !== null)
+    .sort((a, b) => b.purchase_date.localeCompare(a.purchase_date) || b.created_at.localeCompare(a.created_at))[0]
+  if (previous && items.some((i) => i.id === previous.stock_item_id)) return previous.stock_item_id
+  const words = key.split(/[^a-z0-9]+/)
+  for (const { item, words: keys } of STOCK_KEYWORDS) {
+    if (keys.some((k) => words.includes(k))) return items.find((i) => normalizeText(i.name) === item)?.id ?? null
+  }
+  return null
+}
+
+// Vision annuelle -----------------------------------------------------------------------------------
+
+/** Total payé par mois d'une année (achats annulés exclus) : 12 montants, janvier en premier. */
+export function monthlyTotals(purchases: readonly Pick<Purchase, 'purchase_date' | 'total_ttc_cents' | 'cancelled_at'>[], year: string): Cents[] {
+  const totals = Array.from({ length: 12 }, () => 0)
+  for (const p of purchases) {
+    if (p.cancelled_at !== null || p.purchase_date.slice(0, 4) !== year) continue
+    totals[Number(p.purchase_date.slice(5, 7)) - 1]! += p.total_ttc_cents
+  }
+  return totals
+}

@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { Alert, Amount, Badge, BrushStroke, Button, Card, Segmented, cn } from '@/components/ui'
-import { costByProduct, formatUnitCost, totalSpent, unitCostLabel, type Purchase } from '@/domain/purchases'
-import { addMonths, formatDate, formatMonth, monthBounds, todayIso } from '@/lib/dates'
+import { costByProduct, formatUnitCost, monthlyTotals, totalSpent, unitCostLabel, type Purchase } from '@/domain/purchases'
+import { formatEuros } from '@/domain/money'
+import { formatDate, formatMonth, todayIso } from '@/lib/dates'
 import { errorMessage } from '@/lib/errors'
 import { matchesSearch } from '@/lib/text'
 import { PurchaseDialog } from './PurchaseDialog'
@@ -11,17 +12,32 @@ import { usePurchases } from './usePurchases'
 type View = 'achats' | 'couts'
 
 const VIEWS = [
-  { value: 'achats', label: 'Achats du mois' },
+  { value: 'achats', label: 'Liste des achats' },
   { value: 'couts', label: 'Coût par article' },
 ] as const
 
-/** Achats de marchandises : saisie, liste mensuelle et coût unitaire réel par article. */
+const MONTH_SHORT = ['Janv.', 'Févr.', 'Mars', 'Avr.', 'Mai', 'Juin', 'Juil.', 'Août', 'Sept.', 'Oct.', 'Nov.', 'Déc.']
+
+/**
+ * Achats de marchandises, en vision annuelle : cumul de l'année en premier, mois en information
+ * secondaire (filtre facultatif), liste des achats et coût unitaire réel par article.
+ */
 export function PurchasesPage() {
   const [params, setParams] = useSearchParams()
-  const currentMonth = todayIso().slice(0, 7)
-  const raw = params.get('mois') ?? ''
-  const month = /^\d{4}-\d{2}$/.test(raw) && raw <= currentMonth ? raw : currentMonth
-  const setMonth = (m: string) => setParams(m === currentMonth ? {} : { mois: m }, { replace: true })
+  const today = todayIso()
+  const currentYear = today.slice(0, 4)
+  const rawYear = params.get('annee') ?? ''
+  const year = /^\d{4}$/.test(rawYear) && rawYear <= currentYear ? rawYear : currentYear
+  const rawMonth = params.get('mois') ?? ''
+  const month = /^(0[1-9]|1[0-2])$/.test(rawMonth) ? rawMonth : null // filtre facultatif « MM »
+  const update = (next: { year?: string; month?: string | null }) => {
+    const y = next.year ?? year
+    const m = next.month === undefined ? month : next.month
+    const q: Record<string, string> = {}
+    if (y !== currentYear) q.annee = y
+    if (m) q.mois = m
+    setParams(q, { replace: true })
+  }
 
   const purchases = usePurchases()
   const [view, setView] = useState<View>('achats')
@@ -29,14 +45,13 @@ export function PurchasesPage() {
   const [editing, setEditing] = useState<Purchase | 'new' | null>(null)
 
   const all = purchases.data ?? []
-  const { first, last } = monthBounds(month)
-  const monthList = useMemo(
-    () => all.filter((p) => p.purchase_date >= first && p.purchase_date <= last),
-    [all, first, last],
-  )
-  const visible = monthList.filter((p) => matchesSearch(`${p.product_name} ${p.supplier ?? ''}`, search))
+  const yearList = useMemo(() => all.filter((p) => p.purchase_date.slice(0, 4) === year), [all, year])
+  const months = useMemo(() => monthlyTotals(all, year), [all, year])
+  const periodList = month ? yearList.filter((p) => p.purchase_date.slice(5, 7) === month) : yearList
+  const visible = periodList.filter((p) => matchesSearch(`${p.product_name} ${p.supplier ?? ''}`, search))
   const costs = useMemo(() => costByProduct(all), [all])
   const visibleCosts = costs.filter((c) => matchesSearch(`${c.name} ${c.lastSupplier ?? ''}`, search))
+  const thisMonth = year === currentYear ? (months[Number(today.slice(5, 7)) - 1] ?? 0) : null
 
   if (purchases.isError) return <Alert tone="danger">{errorMessage(purchases.error)}</Alert>
   if (!purchases.data) return <p className="text-muted">Chargement…</p>
@@ -51,25 +66,63 @@ export function PurchasesPage() {
         </Button>
       </section>
 
-      <Card className="space-y-3">
-        <div className="flex items-center gap-2">
-          <Button variant="secondary" size="md" aria-label="Mois précédent" onClick={() => setMonth(addMonths(month, -1))}>
+      <Card className="space-y-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="secondary" size="md" aria-label="Année précédente" onClick={() => update({ year: String(Number(year) - 1), month: null })}>
             ‹
           </Button>
-          <p className="min-w-40 text-center font-display text-xl uppercase tracking-wide">{formatMonth(month)}</p>
+          <p className="min-w-24 text-center font-display text-xl uppercase tracking-wide">{year}</p>
           <Button
             variant="secondary"
             size="md"
-            aria-label="Mois suivant"
-            disabled={month >= currentMonth}
-            onClick={() => setMonth(addMonths(month, 1))}
+            aria-label="Année suivante"
+            disabled={year >= currentYear}
+            onClick={() => update({ year: String(Number(year) + 1), month: null })}
           >
             ›
           </Button>
-          <Amount cents={totalSpent(monthList)} className="ml-auto text-3xl" />
+          <div className="ml-auto text-right">
+            <p className="text-sm text-muted">Cumul des achats {year}</p>
+            <Amount cents={totalSpent(yearList)} className="text-4xl" />
+            {thisMonth !== null && (
+              <p className="text-sm text-muted tabular">
+                dont {formatMonth(today.slice(0, 7))} : {formatEuros(thisMonth)}
+              </p>
+            )}
+          </div>
+        </div>
+        <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-6 lg:grid-cols-12" role="group" aria-label="Filtrer par mois">
+          {months.map((cents, i) => {
+            const m = String(i + 1).padStart(2, '0')
+            const selected = month === m
+            return (
+              <button
+                key={m}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => update({ month: selected ? null : m })}
+                className={cn(
+                  'rounded-card border px-2 py-1.5 text-left',
+                  selected ? 'border-primary bg-primary text-on-primary' : 'border-border bg-bg hover:bg-card-hover',
+                )}
+              >
+                <span className={cn('block text-xs', selected ? 'text-on-primary' : 'text-muted')}>{MONTH_SHORT[i]}</span>
+                <span className="block tabular text-sm font-semibold">{cents > 0 ? formatEuros(cents) : '—'}</span>
+              </button>
+            )
+          })}
         </div>
         <p className="text-sm text-muted">
-          {monthList.filter((p) => !p.cancelled_at).length} achat(s) · montants TTC payés
+          {month ? `${formatMonth(`${year}-${month}`)} : ` : ''}
+          {periodList.filter((p) => !p.cancelled_at).length} achat(s) · montants TTC payés
+          {month && (
+            <>
+              {' · '}
+              <button type="button" className="underline underline-offset-2" onClick={() => update({ month: null })}>
+                toute l'année
+              </button>
+            </>
+          )}
         </p>
       </Card>
 
@@ -89,7 +142,7 @@ export function PurchasesPage() {
         visible.length === 0 ? (
           <Card>
             <p className="text-muted">
-              {monthList.length === 0 ? 'Aucun achat enregistré ce mois-ci.' : 'Aucun achat ne correspond à la recherche.'}
+              {periodList.length === 0 ? `Aucun achat enregistré ${month ? 'ce mois-là' : 'cette année'}.` : 'Aucun achat ne correspond à la recherche.'}
             </p>
           </Card>
         ) : (

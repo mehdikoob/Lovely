@@ -89,15 +89,15 @@ describe('suivi des achats', () => {
 })
 
 describe('formulaire d’achat', () => {
-  const base = { purchase_date: '2026-10-14', product_name: ' Pack Coca ', supplier: '', total: '15,60', quantity: '24', note: '' }
+  const base = { purchase_date: '2026-10-14', product_name: ' Bouteille 7Up ', supplier: '', unit_price: '1,79', quantity: '24', note: '' }
 
-  it('convertit le prix et la quantité', () => {
+  it('prix unitaire × quantité : total calculé', () => {
     const r = purchaseSchema.safeParse(base)
-    expect(r.success && r.data).toMatchObject({ product_name: 'Pack Coca', total: 1560, quantity: 24 })
+    expect(r.success && r.data).toMatchObject({ product_name: 'Bouteille 7Up', unit_price: 179, quantity: 24, total: 4296 })
   })
 
   it('refuse un prix nul, une quantité décimale ou vide', () => {
-    expect(purchaseSchema.safeParse({ ...base, total: '0' }).success).toBe(false)
+    expect(purchaseSchema.safeParse({ ...base, unit_price: '0' }).success).toBe(false)
     expect(purchaseSchema.safeParse({ ...base, quantity: '2,5' }).success).toBe(false)
     expect(purchaseSchema.safeParse({ ...base, quantity: '' }).success).toBe(false)
     expect(purchaseSchema.safeParse({ ...base, product_name: '  ' }).success).toBe(false)
@@ -116,5 +116,65 @@ describe('export CSV des achats', () => {
       ['02/10/2026', 'Coca', 'Metro', '15,60', 24, '0,6500', 'Annulé', ''],
       ['14/10/2026', 'Pain burger', '', '1,99', 6, '0,3317', '', ''],
     ])
+  })
+})
+
+describe('saisie au prix unitaire', () => {
+  it('Total TTC = prix unitaire × quantité (Bouteille 7Up : 1,79 € × 24 = 42,96 €)', async () => {
+    const { purchaseTotal } = await import('./purchases')
+    expect(purchaseTotal(179, 24)).toBe(4296)
+    expect(() => purchaseTotal(179, 0)).toThrow()
+  })
+
+  it('prix unitaire d’un ancien achat : exact ou arrondi (total conservé)', async () => {
+    const { unitPriceFromTotal } = await import('./purchases')
+    expect(unitPriceFromTotal(4296, 24)).toEqual({ unitCents: 179, exact: true })
+    expect(unitPriceFromTotal(1199, 24)).toEqual({ unitCents: 50, exact: false })
+  })
+})
+
+describe('regroupement du stock par type', () => {
+  const items = [
+    { id: 'i-pain', name: 'Pains burger' },
+    { id: 'i-can', name: 'Canettes' },
+    { id: 'i-bout', name: 'Bouteilles' },
+    { id: 'i-emb', name: 'Emballages' },
+  ]
+
+  it('par mot du nom, quelle que soit la marque', async () => {
+    const { suggestStockItem } = await import('./purchases')
+    expect(suggestStockItem('Bouteille 7Up', items, [])).toBe('i-bout')
+    expect(suggestStockItem('Canette Coca 33 cl', items, [])).toBe('i-can')
+    expect(suggestStockItem('Pains burger brioche', items, [])).toBe('i-pain')
+    expect(suggestStockItem('Barquettes frites', items, [])).toBe('i-emb')
+    expect(suggestStockItem('Steak haché', items, [])).toBeNull()
+  })
+
+  it('le dernier achat du même produit l’emporte', async () => {
+    const { suggestStockItem } = await import('./purchases')
+    const history = [
+      purchase({ product_name: 'Coca', stock_item_id: 'i-can', purchase_date: '2026-10-12' }),
+      purchase({ product_name: 'coca ', stock_item_id: null, purchase_date: '2026-10-13' }),
+    ]
+    expect(suggestStockItem('COCA', items, history)).toBe('i-can')
+  })
+})
+
+describe('vision annuelle', () => {
+  it('total par mois de l’année, annulés et autres années exclus', async () => {
+    const { monthlyTotals } = await import('./purchases')
+    const totals = monthlyTotals(
+      [
+        purchase({ purchase_date: '2026-10-12', total_ttc_cents: 1199 }),
+        purchase({ purchase_date: '2026-10-15', total_ttc_cents: 1850 }),
+        purchase({ purchase_date: '2026-01-03', total_ttc_cents: 500 }),
+        purchase({ purchase_date: '2026-10-14', total_ttc_cents: 999, cancelled_at: '2026-10-14T00:00:00Z' }),
+        purchase({ purchase_date: '2025-10-12', total_ttc_cents: 7000 }),
+      ],
+      '2026',
+    )
+    expect(totals[0]).toBe(500)
+    expect(totals[9]).toBe(3049)
+    expect(totals.reduce((a, b) => a + b, 0)).toBe(3549)
   })
 })

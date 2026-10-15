@@ -17,10 +17,12 @@ function Diff({ cents, exceeds }: { cents: number | null; exceeds: boolean }) {
 type Props = {
   recon: Reconciliation
   thresholdCents: number
+  /** Moyens de type « autre » non rapprochés (ex. Chèques vacances), affichés un par un. */
+  otherLines: Array<{ name: string; total_cents: number }>
 }
 
 /** Théorique / réel / écart par moyen de paiement. */
-export function ReconciliationTable({ recon, thresholdCents }: Props) {
+export function ReconciliationTable({ recon, thresholdCents, otherLines }: Props) {
   return (
     <div className="space-y-2">
       <div className="overflow-x-auto rounded-card border border-border">
@@ -44,15 +46,15 @@ export function ReconciliationTable({ recon, thresholdCents }: Props) {
                 </td>
               </tr>
             ))}
-            {recon.byKind.other !== 0 && (
-              <tr>
-                <td className="px-3 py-2">Autre</td>
-                <td className="px-3 py-2 text-right text-amount">{formatEuros(recon.byKind.other)}</td>
+            {otherLines.map((o) => (
+              <tr key={o.name}>
+                <td className="px-3 py-2">{o.name}</td>
+                <td className="px-3 py-2 text-right text-amount">{formatEuros(o.total_cents)}</td>
                 <td colSpan={2} className="px-3 py-2 text-right text-sm text-muted">
                   non rapproché
                 </td>
               </tr>
-            )}
+            ))}
           </tbody>
         </table>
       </div>

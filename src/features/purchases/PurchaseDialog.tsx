@@ -1,7 +1,14 @@
 import { useId, useState, type FormEvent } from 'react'
 import { Alert, Button, Dialog, Field, SelectField, TextAreaField } from '@/components/ui'
-import { formatAmountInput, parseEuros } from '@/domain/money'
-import { knownProductNames, knownSuppliers, unitCostLabel, type Purchase } from '@/domain/purchases'
+import { formatAmountInput, formatEuros, parseEuros } from '@/domain/money'
+import {
+  knownProductNames,
+  knownSuppliers,
+  purchaseTotal,
+  suggestStockItem,
+  unitPriceFromTotal,
+  type Purchase,
+} from '@/domain/purchases'
 import { pathErrors } from '@/domain/schemas/common'
 import { purchaseSchema, type PurchaseForm } from '@/domain/schemas/purchases'
 import { todayIso } from '@/lib/dates'
@@ -9,7 +16,11 @@ import { errorMessage } from '@/lib/errors'
 import { useStockItems } from '@/features/stock/useStock'
 import { useCancelPurchase, useSavePurchase } from './usePurchases'
 
-/** Saisie ou correction d'un achat. Le prix unitaire est calculé en direct, jamais saisi. */
+/**
+ * Saisie ou correction d'un achat : nom, prix TTC unitaire, quantité ; le total est calculé
+ * (prix unitaire × quantité). L'article de stock (canettes, bouteilles…) est proposé
+ * automatiquement d'après le nom, quelle que soit la marque.
+ */
 export function PurchaseDialog({
   purchase,
   history,
@@ -20,15 +31,21 @@ export function PurchaseDialog({
   onClose: () => void
 }) {
   const [purchaseId] = useState(() => purchase?.id ?? crypto.randomUUID())
+  // Ancien achat saisi au total (ex. 11,99 € pour 24) : on garde ce total tant que prix et quantité ne changent pas.
+  const [legacyTotal, setLegacyTotal] = useState<number | null>(() =>
+    purchase && !unitPriceFromTotal(purchase.total_ttc_cents, purchase.quantity).exact ? purchase.total_ttc_cents : null,
+  )
   const [form, setForm] = useState<PurchaseForm>(() => ({
     purchase_date: purchase?.purchase_date ?? todayIso(),
     product_name: purchase?.product_name ?? '',
     supplier: purchase?.supplier ?? '',
-    total: purchase ? formatAmountInput(purchase.total_ttc_cents) : '',
+    unit_price: purchase ? formatAmountInput(unitPriceFromTotal(purchase.total_ttc_cents, purchase.quantity).unitCents) : '',
     quantity: purchase ? String(purchase.quantity) : '',
     note: purchase?.note ?? '',
   }))
   const [stockItemId, setStockItemId] = useState(purchase?.stock_item_id ?? '')
+  // Tant que le gérant n'a pas choisi lui-même, l'article de stock suit le nom saisi.
+  const [stockTouched, setStockTouched] = useState(purchase !== null)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const stockItems = useStockItems()
   const save = useSavePurchase()
@@ -36,13 +53,19 @@ export function PurchaseDialog({
   const productsListId = useId()
   const suppliersListId = useId()
 
-  const set = (key: keyof PurchaseForm) => (e: { target: { value: string } }) =>
-    setForm((f) => ({ ...f, [key]: e.target.value }))
+  const set = (key: keyof PurchaseForm) => (e: { target: { value: string } }) => {
+    const value = e.target.value
+    if (key === 'unit_price' || key === 'quantity') setLegacyTotal(null)
+    setForm((f) => ({ ...f, [key]: value }))
+    if (key === 'product_name' && !stockTouched) {
+      setStockItemId(suggestStockItem(value, stockItems.data ?? [], history) ?? '')
+    }
+  }
 
-  // Aperçu en direct du prix unitaire (même calcul que partout ailleurs : src/domain/purchases).
-  const previewTotal = parseEuros(form.total)
-  const previewQty = /^\d+$/.test(form.quantity.trim()) ? Number(form.quantity.trim()) : 0
-  const preview = previewTotal !== null && previewTotal > 0 && previewQty > 0 ? unitCostLabel(previewTotal, previewQty) : null
+  // Total affiché en direct (même calcul que l'enregistrement : src/domain/purchases).
+  const unit = parseEuros(form.unit_price)
+  const qty = /^\d+$/.test(form.quantity.trim()) ? Number(form.quantity.trim()) : 0
+  const total = legacyTotal ?? (unit !== null && unit > 0 && qty > 0 ? purchaseTotal(unit, qty) : null)
 
   function onSubmit(e: FormEvent) {
     e.preventDefault()
@@ -60,7 +83,7 @@ export function PurchaseDialog({
         purchase_date: v.purchase_date,
         product_name: v.product_name,
         supplier: v.supplier || null,
-        total_ttc_cents: v.total,
+        total_ttc_cents: legacyTotal ?? v.total,
         quantity: v.quantity,
         note: v.note || null,
         stock_item_id: stockItemId || null,
@@ -71,6 +94,7 @@ export function PurchaseDialog({
 
   const cancelled = !!purchase?.cancelled_at
   const error = save.error ?? cancel.error
+  const stockItem = (stockItems.data ?? []).find((i) => i.id === stockItemId)
 
   return (
     <Dialog
@@ -93,13 +117,13 @@ export function PurchaseDialog({
         {cancelled && <Alert tone="info">Achat annulé : il n'est plus compté dans les totaux. Rétablis-le pour le modifier.</Alert>}
 
         <Field
-          label="Produit"
+          label="Nom du produit"
           value={form.product_name}
           error={errors.product_name}
           onChange={set('product_name')}
           list={productsListId}
           autoComplete="off"
-          placeholder="ex. Pack Coca 33 cl"
+          placeholder="ex. Bouteille 7Up"
           disabled={cancelled}
         />
         <datalist id={productsListId}>
@@ -108,19 +132,19 @@ export function PurchaseDialog({
           ))}
         </datalist>
 
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-2 gap-4">
           <Field
-            label="Prix TTC du lot (€)"
+            label="Prix TTC unitaire (€)"
             inputMode="decimal"
-            value={form.total}
-            error={errors.total}
-            onChange={set('total')}
-            placeholder="15,60"
+            value={form.unit_price}
+            error={errors.unit_price}
+            onChange={set('unit_price')}
+            placeholder="1,79"
             className="tabular"
             disabled={cancelled}
           />
           <Field
-            label="Quantité dans le lot"
+            label="Quantité"
             inputMode="numeric"
             value={form.quantity}
             error={errors.quantity}
@@ -132,9 +156,31 @@ export function PurchaseDialog({
         </div>
 
         <div className="flex items-baseline justify-between rounded-card bg-primary-soft px-4 py-3" aria-live="polite">
-          <span className="text-sm font-medium text-on-primary-soft">Prix unitaire (calculé)</span>
-          <span className="tabular text-2xl font-semibold text-on-primary-soft">{preview ?? '—'}</span>
+          <span className="text-sm font-medium text-on-primary-soft">Total TTC (calculé)</span>
+          <span className="tabular text-2xl font-semibold text-on-primary-soft">{total === null ? '—' : formatEuros(total)}</span>
         </div>
+        {legacyTotal !== null && (
+          <p className="text-xs text-muted">Total d'origine conservé ; il sera recalculé si tu changes le prix ou la quantité.</p>
+        )}
+
+        <SelectField
+          label="Stock"
+          options={[
+            { value: '', label: 'Non suivi' },
+            ...(stockItems.data ?? []).map((i) => ({ value: i.id, label: i.name })),
+          ]}
+          value={stockItemId}
+          onChange={(e) => {
+            setStockTouched(true)
+            setStockItemId(e.target.value)
+          }}
+          disabled={cancelled}
+        />
+        {stockItem && qty > 0 && (
+          <p className="-mt-2 text-xs text-muted">
+            +{qty} dans le stock {stockItem.name}, quelle que soit la marque.
+          </p>
+        )}
 
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Date d'achat" type="date" value={form.purchase_date} error={errors.purchase_date} onChange={set('purchase_date')} disabled={cancelled} />
@@ -153,16 +199,6 @@ export function PurchaseDialog({
             ))}
           </datalist>
         </div>
-        <SelectField
-          label="Entre dans le stock suivi"
-          options={[
-            { value: '', label: 'Non (article non suivi)' },
-            ...(stockItems.data ?? []).map((i) => ({ value: i.id, label: `${i.name} : +${form.quantity.trim() || 'quantité'} ${i.unit_label}(s)` })),
-          ]}
-          value={stockItemId}
-          onChange={(e) => setStockItemId(e.target.value)}
-          disabled={cancelled}
-        />
         <TextAreaField label="Note (facultatif)" value={form.note} error={errors.note} onChange={set('note')} disabled={cancelled} />
 
         {purchase && (
