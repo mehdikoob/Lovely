@@ -82,6 +82,11 @@ Deno.serve(async (req) => {
       })
       if (error) {
         if (/already|registered|exists/i.test(error.message)) return fail('Un compte existe déjà avec cette adresse')
+        // Service d'e-mails gratuit de Supabase : quelques envois par heure seulement.
+        if (error.status === 429 || /rate limit/i.test(error.message))
+          return fail("Limite d'envoi d'e-mails atteinte (service gratuit de Supabase : quelques e-mails par heure). Réessaie dans une heure ou configure un service d'envoi (SMTP).", 429)
+        if (/not authorized|address not authorized/i.test(error.message))
+          return fail("Cette adresse ne peut pas recevoir d'e-mail tant qu'un service d'envoi (SMTP) n'est pas configuré dans Supabase.")
         throw error
       }
       // Rôle unique : tout compte invité par un administrateur est administrateur.
