@@ -1,5 +1,5 @@
 import { useId, useMemo, useState, type FormEvent } from 'react'
-import { Alert, Button, Dialog, Field, SelectField, StockIcon, TextAreaField, cn } from '@/components/ui'
+import { Alert, Button, Dialog, Field, QuantitySpinner, SelectField, StockIcon, TextAreaField, cn } from '@/components/ui'
 import { formatAmountInput, formatEuros, parseEuros } from '@/domain/money'
 import {
   knownProductNames,
@@ -295,15 +295,13 @@ export function PurchaseDialog({
           )}
 
           <div className="grid grid-cols-2 gap-3">
-            <Field
+            <QuantitySpinner
               id={quantityId}
               label="Quantité"
-              inputMode="numeric"
               value={form.quantity}
               error={errors.quantity}
-              onChange={(e) => setQuantity(e.target.value)}
+              onChange={setQuantity}
               placeholder="24"
-              className="tabular"
             />
             <label className="space-y-1.5">
               <span className="block text-sm font-medium text-muted">Prix à l'unité (€)</span>
