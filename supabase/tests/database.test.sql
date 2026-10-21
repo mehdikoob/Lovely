@@ -648,10 +648,17 @@ begin
   perform tests.try_as(tests.admin(), format('update public.orders set order_number = %L where id = %L', '999999', v_a));
   return next is((select order_number from public.orders where id = v_a), '010001', 'le numéro ne peut pas être réécrit');
 
+  -- La dernière commande du mois supprimée rend son numéro (saisie par erreur : pas de trou)
   perform tests.try_as(tests.admin(), format('delete from public.orders where id = %L', v_b));
   perform tests.simple_order('2020-01-17', v_c);
-  return next is((select order_number from public.orders where id = v_c), '010003',
-    'ni renvoi ni suppression ne consomment ou libèrent de numéro');
+  return next is((select order_number from public.orders where id = v_c), '010002',
+    'la dernière commande supprimée rend son numéro à la suivante');
+  -- Une commande plus ancienne supprimée laisse un trou : les autres ne sont jamais renumérotées
+  perform tests.try_as(tests.admin(), format('delete from public.orders where id = %L', v_a));
+  return next is((select order_number from public.orders where id = v_c), '010002', 'les commandes suivantes gardent leur numéro');
+  perform tests.simple_order('2020-01-18', v_b);
+  return next is((select order_number from public.orders where id = v_b), '010003',
+    'une commande ancienne supprimée ne libère pas de numéro');
 
   perform tests.simple_order('2020-02-03', gen_random_uuid());
   return next is((select order_number from public.orders o join public.sales_days d on d.id = o.sales_day_id where d.service_date = '2020-02-03'),
