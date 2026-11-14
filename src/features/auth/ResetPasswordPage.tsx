@@ -7,6 +7,7 @@ import { updatePassword } from '@/services/auth.service'
 import { useAuth } from './AuthContext'
 import { AuthLayout } from './AuthLayout'
 import { authErrorMessage } from './authErrors'
+import { CodeForm } from './MfaPage'
 
 /** Arrivée depuis le lien e-mail : Supabase ouvre une session de récupération. */
 export function ResetPasswordPage() {
@@ -16,6 +17,8 @@ export function ResetPasswordPage() {
   const [errors, setErrors] = useState<FieldErrors<NewPasswordInput>>({})
   const [formError, setFormError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  // Compte protégé par la double authentification : Supabase exige le code avant de changer le mot de passe.
+  const [needsCode, setNeedsCode] = useState(false)
 
   if (status === 'loading') return <FullScreenLoader />
 
@@ -47,9 +50,26 @@ export function ResetPasswordPage() {
       endPasswordRecovery()
       navigate(ROUTES.home, { replace: true })
     } catch (err) {
-      setFormError(authErrorMessage(err))
+      if ((err as { code?: unknown } | null)?.code === 'insufficient_aal') setNeedsCode(true)
+      else setFormError(authErrorMessage(err))
       setSubmitting(false)
     }
+  }
+
+  if (needsCode) {
+    return (
+      <AuthLayout title="Code de sécurité">
+        <p className="text-muted">Avant de changer le mot de passe, tape le code à 6 chiffres de ton application d'authentification.</p>
+        <CodeForm
+          submitLabel="Valider"
+          offerTrust={false}
+          onVerified={() => {
+            setNeedsCode(false)
+            setFormError(null)
+          }}
+        />
+      </AuthLayout>
+    )
   }
 
   return (

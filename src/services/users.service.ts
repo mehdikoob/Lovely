@@ -9,6 +9,8 @@ export type AppUser = {
   active: boolean
   /** Invitation envoyée, jamais connecté. */
   pending: boolean
+  /** Double authentification configurée (téléphone inscrit). */
+  mfa_enabled: boolean
   last_sign_in_at: string | null
   created_at: string
   is_me: boolean
@@ -20,6 +22,7 @@ type Action =
   | { action: 'set_active'; user_id: string; active: boolean }
   | { action: 'rename'; user_id: string; display_name: string }
   | { action: 'delete'; user_id: string }
+  | { action: 'reset_mfa'; user_id: string }
 
 /**
  * Appelle la fonction serveur `manage-users` (Supabase Edge Function) : la création et la
@@ -56,4 +59,8 @@ export async function deleteUser(user_id: string): Promise<void> {
 
 export async function renameUser(user_id: string, display_name: string): Promise<void> {
   await call({ action: 'rename', user_id, display_name })
+}
+
+export async function resetUserMfa(user_id: string): Promise<void> {
+  await call({ action: 'reset_mfa', user_id })
 }

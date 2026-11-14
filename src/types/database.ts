@@ -1457,6 +1457,10 @@ export type Database = {
       }
     }
     Functions: {
+      forget_trusted_devices: { Args: never; Returns: number }
+      mfa_satisfied: { Args: never; Returns: boolean }
+      resume_trusted_device: { Args: { p_token: string }; Returns: boolean }
+      trust_device: { Args: { p_label?: string }; Returns: string }
       lock_month: { Args: { p_month: number; p_year: number }; Returns: number }
       set_day_payments: {
         Args: { p_payments: Json; p_service_date: string }

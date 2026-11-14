@@ -4,7 +4,10 @@ import { Alert, Badge, Button, Card, Field } from '@/components/ui'
 import { displayNameSchema, inviteUserSchema } from '@/domain/schemas/users'
 import { pathErrors } from '@/domain/schemas/common'
 import { errorMessage } from '@/lib/errors'
-import { deleteUser, fetchUsers, inviteUser, renameUser, setUserActive, type AppUser } from '@/services/users.service'
+import { useAuth } from '@/features/auth/AuthContext'
+import { clearTrustedDeviceToken } from '@/features/auth/trustedDevice'
+import { forgetTrustedDevices } from '@/services/auth.service'
+import { deleteUser, fetchUsers, inviteUser, renameUser, resetUserMfa, setUserActive, type AppUser } from '@/services/users.service'
 
 const usersKey = ['users'] as const
 
@@ -32,7 +35,7 @@ export function UsersSettings() {
       <div>
         <h2 className="text-2xl">Utilisateurs</h2>
         <p className="text-sm text-muted">
-          Rôle unique : administrateur. Chaque utilisateur a accès à toute l'application. Il y a toujours au moins un administrateur actif : tu ne peux ni désactiver ni supprimer ton propre compte.
+          Rôle unique : administrateur. Chaque utilisateur a accès à toute l'application. Il y a toujours au moins un administrateur actif : tu ne peux ni désactiver ni supprimer ton propre compte. La connexion demande un code à 6 chiffres (double authentification), sauf sur un appareil de confiance pendant 30 jours.
         </p>
       </div>
       {users.isError && <Alert tone="danger">{errorMessage(users.error)}</Alert>}
@@ -58,6 +61,8 @@ function UserRow({ user, busy, onToggle }: { user: AppUser; busy: boolean; onTog
   const rename = useUserMutation((n: string) => renameUser(user.id, n))
   const [confirmDelete, setConfirmDelete] = useState(false)
   const remove = useUserMutation(() => deleteUser(user.id))
+  const [confirmResetMfa, setConfirmResetMfa] = useState(false)
+  const resetMfa = useUserMutation(() => resetUserMfa(user.id))
 
   function save() {
     const parsed = displayNameSchema.safeParse(name)
@@ -74,6 +79,7 @@ function UserRow({ user, busy, onToggle }: { user: AppUser; busy: boolean; onTog
             <span className="font-medium">{user.display_name || user.email}</span>
             {user.is_me && <Badge tone="accent">Moi</Badge>}
             {!user.active && <Badge tone="danger">Désactivé</Badge>}
+            {user.active && !user.mfa_enabled && <Badge tone="danger">Double authentification à configurer</Badge>}
           </p>
           <p className="truncate text-sm text-muted">{user.email}</p>
           <p className="text-xs text-muted">{lastSeen(user)}</p>
@@ -87,6 +93,11 @@ function UserRow({ user, busy, onToggle }: { user: AppUser; busy: boolean; onTog
           {!user.is_me && (
             <Button variant="secondary" size="md" disabled={busy} onClick={onToggle}>
               {user.active ? 'Désactiver' : 'Réactiver'}
+            </Button>
+          )}
+          {!user.is_me && user.mfa_enabled && !confirmResetMfa && (
+            <Button variant="ghost" size="md" onClick={() => setConfirmResetMfa(true)}>
+              Réinitialiser la double auth.
             </Button>
           )}
           {!user.is_me && !confirmDelete && (
@@ -112,6 +123,24 @@ function UserRow({ user, busy, onToggle }: { user: AppUser; busy: boolean; onTog
         </div>
       )}
       {remove.isError && <Alert tone="danger">{errorMessage(remove.error)}</Alert>}
+      {confirmResetMfa && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-primary/50 p-3">
+          <p className="text-sm">
+            Réinitialiser la double authentification de <strong>{user.email}</strong> (téléphone perdu ou changé) ? À sa prochaine connexion, il
+            scannera un nouveau QR code. Ses appareils de confiance ne seront plus reconnus.
+          </p>
+          <span className="flex gap-2">
+            <Button size="md" disabled={resetMfa.isPending} onClick={() => resetMfa.mutate(undefined, { onSuccess: () => setConfirmResetMfa(false) })}>
+              Réinitialiser
+            </Button>
+            <Button variant="ghost" size="md" onClick={() => setConfirmResetMfa(false)}>
+              Annuler
+            </Button>
+          </span>
+        </div>
+      )}
+      {resetMfa.isError && <Alert tone="danger">{errorMessage(resetMfa.error)}</Alert>}
+      {user.is_me && <ForgetDevices />}
       {editing && (
         <div className="grid gap-2 sm:grid-cols-[1fr_auto_auto] sm:items-end">
           <Field label="Nom affiché" value={name} error={error} onChange={(e) => setName(e.target.value)} />
@@ -133,6 +162,47 @@ function UserRow({ user, busy, onToggle }: { user: AppUser; busy: boolean; onTog
       )}
       {rename.isError && <Alert tone="danger">{errorMessage(rename.error)}</Alert>}
     </li>
+  )
+}
+
+/** Appareil perdu ou volé : plus aucun appareil de confiance, le code sera redemandé partout (ici compris). */
+function ForgetDevices() {
+  const { session, refreshMfa } = useAuth()
+  const [confirm, setConfirm] = useState(false)
+  const forget = useMutation({
+    mutationFn: async () => {
+      await forgetTrustedDevices()
+      if (session) clearTrustedDeviceToken(session.user.id)
+    },
+    onSuccess: () => {
+      setConfirm(false)
+      void refreshMfa()
+    },
+  })
+
+  return (
+    <div className="space-y-2">
+      {!confirm ? (
+        <Button variant="ghost" size="md" onClick={() => setConfirm(true)}>
+          Oublier mes appareils de confiance
+        </Button>
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-primary/50 p-3">
+          <p className="text-sm">
+            Le code à 6 chiffres sera redemandé à la prochaine connexion sur tous tes appareils. À faire si un appareil a été perdu ou volé.
+          </p>
+          <span className="flex gap-2">
+            <Button size="md" disabled={forget.isPending} onClick={() => forget.mutate()}>
+              Oublier
+            </Button>
+            <Button variant="ghost" size="md" onClick={() => setConfirm(false)}>
+              Annuler
+            </Button>
+          </span>
+        </div>
+      )}
+      {forget.isError && <Alert tone="danger">{errorMessage(forget.error)}</Alert>}
+    </div>
   )
 }
 

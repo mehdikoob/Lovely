@@ -9,6 +9,10 @@ const MESSAGES: Record<string, string> = {
   same_password: "Le nouveau mot de passe doit être différent de l'ancien.",
   session_expired: 'Session expirée : reconnecte-toi.',
   session_not_found: 'Session expirée : reconnecte-toi.',
+  mfa_verification_failed: 'Code incorrect. Tape le code affiché maintenant par l’application.',
+  mfa_challenge_expired: 'Code expiré. Tape le nouveau code affiché par l’application.',
+  insufficient_aal: "Tape d'abord le code de ton application d'authentification.",
+  mfa_factor_name_conflict: 'Inscription déjà en cours : recharge la page.',
 }
 
 const GENERIC = 'Une erreur est survenue. Réessaie.'

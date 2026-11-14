@@ -25,6 +25,13 @@ create function tests.cash() returns uuid language sql stable as $$
   select id from public.payment_methods where kind = 'cash' order by sort_order limit 1
 $$;
 
+-- Jeton d'un administrateur connecté avec double authentification (code TOTP validé à l'instant).
+create function tests.claims(p_user uuid) returns text language sql stable as $$
+  select json_build_object('sub', p_user, 'role', 'authenticated', 'aal', 'aal2',
+    'session_id', '00000000-0000-4000-8000-00000000c0de',
+    'amr', json_build_array(json_build_object('method', 'totp', 'timestamp', extract(epoch from now())::bigint)))::text
+$$;
+
 -- Exécute une requête sous l'identité donnée (null = visiteur anonyme).
 -- Renvoie 'OK' ou le message d'erreur ; le rôle est toujours rétabli.
 create function tests.try_as(p_user uuid, p_sql text) returns text language plpgsql as $$
@@ -35,7 +42,7 @@ begin
     perform set_config('request.jwt.claims', '{"role":"anon"}', true);
     execute 'set local role anon';
   else
-    perform set_config('request.jwt.claims', json_build_object('sub', p_user, 'role', 'authenticated')::text, true);
+    perform set_config('request.jwt.claims', tests.claims(p_user), true);
     execute 'set local role authenticated';
   end if;
   begin
@@ -54,7 +61,7 @@ create function tests.rows_as(p_user uuid, p_sql text) returns bigint language p
 declare
   v_count bigint;
 begin
-  perform set_config('request.jwt.claims', json_build_object('sub', p_user, 'role', 'authenticated')::text, true);
+  perform set_config('request.jwt.claims', tests.claims(p_user), true);
   execute 'set local role authenticated';
   if p_sql ~* '^\s*select' then
     execute format('select count(*) from (%s) q', p_sql) into v_count;
@@ -216,6 +223,98 @@ begin
   return next lives_ok(format('delete from auth.users where id = %L', v_other), 'un administrateur qui a saisi des données peut être supprimé');
   return next is((select count(*)::int from public.orders where created_by = v_other), 1, 'ses commandes sont conservées');
   return next is((select count(*)::int from public.profiles where role = 'admin' and active), 1, 'il reste un administrateur actif');
+end;
+$$;
+
+-- Double authentification : jeton sur mesure (aal, date du code TOTP, session).
+create function tests.mfa_claims(p_user uuid, p_aal text, p_totp_age interval, p_session uuid) returns text
+language sql stable as $$
+  select json_build_object('sub', p_user, 'role', 'authenticated', 'aal', p_aal, 'session_id', p_session,
+    'amr', case when p_totp_age is null
+      then json_build_array(json_build_object('method', 'password', 'timestamp', extract(epoch from now())::bigint))
+      else json_build_array(json_build_object('method', 'totp', 'timestamp', extract(epoch from now() - p_totp_age)::bigint))
+    end)::text
+$$;
+
+-- Évalue une expression SQL sous un jeton donné ; renvoie sa valeur texte ou le message d'erreur.
+create function tests.eval_claims(p_claims text, p_expr text) returns text language plpgsql as $$
+declare
+  v_result text;
+begin
+  perform set_config('request.jwt.claims', p_claims, true);
+  execute 'set local role authenticated';
+  begin
+    execute 'select (' || p_expr || ')::text' into v_result;
+  exception when others then
+    v_result := sqlerrm;
+  end;
+  execute 'reset role';
+  return v_result;
+end;
+$$;
+
+create function tests.test_04c_mfa_and_trusted_devices() returns setof text language plpgsql as $$
+declare
+  v_s1 constant uuid := '00000000-0000-4000-8000-0000000005a1';
+  v_s2 constant uuid := '00000000-0000-4000-8000-0000000005a2';
+  v_s3 constant uuid := '00000000-0000-4000-8000-0000000005a3';
+  v_token text;
+begin
+  insert into auth.mfa_factors (id, user_id, friendly_name, factor_type, status, created_at, updated_at)
+  values (gen_random_uuid(), tests.admin(), 'test', 'totp', 'verified', now() - interval '1 hour', now());
+
+  -- Mot de passe seul : aucune donnée, profil lisible
+  return next is(tests.eval_claims(tests.mfa_claims(tests.admin(), 'aal1', null, v_s1),
+    '(select count(*) from public.products)'), '0', 'mot de passe seul : aucune donnée visible');
+  return next is(tests.eval_claims(tests.mfa_claims(tests.admin(), 'aal1', null, v_s1),
+    '(select count(*) from public.profiles where id = auth.uid())'), '1', 'mot de passe seul : son propre profil reste lisible');
+  return next is(tests.eval_claims(tests.mfa_claims(tests.admin(), 'aal1', null, v_s1), 'public.mfa_satisfied()'),
+    'false', 'mot de passe seul : double authentification non satisfaite');
+  return next is(tests.eval_claims(tests.mfa_claims(tests.admin(), 'aal1', null, v_s1), 'public.trust_device(''x'')'),
+    'Code de double authentification requis', 'mot de passe seul : impossible de déclarer un appareil de confiance');
+
+  -- Code TOTP : accès, mais plus au-delà de 30 jours
+  return next ok(tests.eval_claims(tests.mfa_claims(tests.admin(), 'aal2', interval '1 minute', v_s1),
+    '(select count(*) from public.products)')::int > 0, 'code validé : catalogue visible');
+  return next is(tests.eval_claims(tests.mfa_claims(tests.admin(), 'aal2', interval '31 days', v_s1),
+    '(select count(*) from public.products)'), '0', 'code validé il y a plus de 30 jours : accès coupé');
+
+  -- Appareil de confiance : nouvelle session sans code
+  v_token := tests.eval_claims(tests.mfa_claims(tests.admin(), 'aal2', interval '1 minute', v_s1), 'public.trust_device(''Tablette'')');
+  return next is(length(v_token), 64, 'appareil de confiance : jeton aléatoire de 32 octets');
+  return next is((select count(*)::int from private.trusted_devices where token_hash = v_token), 0, 'le jeton n''est pas stocké en clair');
+  return next is(tests.eval_claims(tests.mfa_claims(tests.admin(), 'aal1', null, v_s2),
+    format('public.resume_trusted_device(%L)', 'mauvais-jeton')), 'false', 'mauvais jeton refusé');
+  return next is(tests.eval_claims(tests.mfa_claims(tests.admin(), 'aal1', null, v_s2),
+    format('public.resume_trusted_device(%L)', v_token)), 'true', 'bon jeton : session rattachée à l''appareil');
+  return next ok(tests.eval_claims(tests.mfa_claims(tests.admin(), 'aal1', null, v_s2),
+    '(select count(*) from public.products)')::int > 0, 'appareil de confiance : accès sans code');
+  return next is(tests.eval_claims(tests.mfa_claims(tests.admin(), 'aal1', null, v_s2), 'public.trust_device(''x'')'),
+    'Code de double authentification requis', 'un appareil de confiance ne se prolonge pas lui-même');
+  return next is(tests.eval_claims(tests.mfa_claims(tests.employee(), 'aal1', null, v_s3),
+    format('public.resume_trusted_device(%L)', v_token)), 'false', 'le jeton d''un autre compte est refusé');
+
+  -- Au-delà de 30 jours : code redemandé
+  update private.trusted_devices set expires_at = now() - interval '1 second' where user_id = tests.admin();
+  return next is(tests.eval_claims(tests.mfa_claims(tests.admin(), 'aal1', null, v_s2),
+    '(select count(*) from public.products)'), '0', 'appareil expiré : accès coupé');
+  update private.trusted_devices set expires_at = now() + interval '1 day' where user_id = tests.admin();
+
+  -- Réinitialisation de la double authentification : anciens appareils caducs
+  update auth.mfa_factors set created_at = now() + interval '1 second' where user_id = tests.admin();
+  return next is(tests.eval_claims(tests.mfa_claims(tests.admin(), 'aal1', null, v_s2),
+    '(select count(*) from public.products)'), '0', 'nouveau facteur : les anciens appareils ne suffisent plus');
+  update auth.mfa_factors set created_at = now() - interval '1 hour' where user_id = tests.admin();
+
+  -- Oublier ses appareils
+  return next is(tests.eval_claims(tests.mfa_claims(tests.admin(), 'aal1', null, v_s2), 'public.forget_trusted_devices()'),
+    '1', 'oublier ses appareils de confiance');
+  return next is(tests.eval_claims(tests.mfa_claims(tests.admin(), 'aal1', null, v_s2),
+    '(select count(*) from public.products)'), '0', 'appareils oubliés : code redemandé');
+
+  -- Visiteur anonyme
+  return next is(tests.try_as(null, 'select public.mfa_satisfied()'), 'permission denied for function mfa_satisfied',
+    'visiteur anonyme : RPC interdite');
 end;
 $$;
 

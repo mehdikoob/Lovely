@@ -35,6 +35,13 @@ Deno.serve(async (req) => {
   if (callerError || !caller.user) return fail('Session invalide', 401)
   const { data: callerProfile } = await admin.from('profiles').select('role, active').eq('id', caller.user.id).maybeSingle()
   if (!callerProfile || callerProfile.role !== 'admin' || !callerProfile.active) return fail('Action réservée aux administrateurs', 403)
+  // Double authentification : même règle que la base (code récent ou appareil de confiance).
+  const asCaller = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, {
+    global: { headers: { Authorization: `Bearer ${token}` } },
+    auth: { autoRefreshToken: false, persistSession: false },
+  })
+  const { data: mfaOk, error: mfaError } = await asCaller.rpc('mfa_satisfied')
+  if (mfaError || mfaOk !== true) return fail('Double authentification requise', 403)
 
   let body: Record<string, unknown>
   try {
@@ -61,6 +68,7 @@ Deno.serve(async (req) => {
             display_name: p?.display_name ?? '',
             active: p?.active === true && p?.role === 'admin',
             pending: !u.last_sign_in_at,
+            mfa_enabled: (u.factors ?? []).some((f) => f.status === 'verified'),
             last_sign_in_at: u.last_sign_in_at ?? null,
             created_at: u.created_at,
             is_me: u.id === caller.user.id,
@@ -120,6 +128,21 @@ Deno.serve(async (req) => {
       if (userId === caller.user.id) return fail('Tu ne peux pas supprimer ton propre compte')
       const { error } = await admin.auth.admin.deleteUser(userId)
       if (error) throw error
+      return reply({ ok: true })
+    }
+
+    // Téléphone perdu : retire la double authentification d'un autre compte (jamais soi-même).
+    // À sa prochaine connexion, il inscrira un nouveau téléphone ; ses anciens appareils de confiance ne valent plus.
+    if (action === 'reset_mfa') {
+      const userId = String(body.user_id ?? '')
+      if (!userId) return fail('Utilisateur manquant')
+      if (userId === caller.user.id) return fail('Demande à un autre administrateur de réinitialiser ta double authentification')
+      const { data, error } = await admin.auth.admin.mfa.listFactors({ userId })
+      if (error) throw error
+      for (const f of data.factors) {
+        const { error: dError } = await admin.auth.admin.mfa.deleteFactor({ id: f.id, userId })
+        if (dError) throw dError
+      }
       return reply({ ok: true })
     }
 
