@@ -125,6 +125,12 @@ Le gérant n'utilise ni Uber Eats ni Deliveroo (décision du 14/10/2026) : page 
 - Graphiques en HTML/CSS (`features/dashboard/charts.tsx`) : une seule série, barres `amount` (framboise), valeurs écrites en texte, info-bulle et vue tableau.
 - Alerte « aucune saisie » seulement après la première journée jamais saisie.
 
+## Exercices (`/exercices`)
+- Clôture de l'exercice à une date choisie (décision du gérant, 14/11/2026) : **verrou réel** en base. Table `fiscal_years` (début, fin, clôturé le/par, rouvert le/par), écriture uniquement via les RPC `close_fiscal_year(p_end, p_start)` (fin au plus tard hier ; début = lendemain de la clôture précédente, choisi pour le premier exercice) et `reopen_fiscal_year(id)` (seul le dernier exercice clôturé ; confirmation à l'écran).
+- `private.closed_through()` = dernière fin non rouverte ; `private.assert_date_open(date)` refuse toute écriture datée jusque-là : journées (comptages compris), commandes, lignes, paiements (via `assert_day_editable`), ajustements, achats, mouvements de stock. Charges commencées dans l'exercice : seule la date de fin (après la clôture) et la note changent ; ni suppression ni nouveau montant. Testé en pgTAP (`test_30`).
+- Bilan (`src/domain/fiscal.ts`, `features/fiscal/FiscalReportView`) : ventes (jours de service, commandes, encaissements par moyen), achats, charges par catégorie, dépenses, résultat, taux ; aperçu avant clôture, impression PDF (`window.print`, bandeau masqué par `print:hidden`) et CSV (mention art. 293 B en franchise).
+- Données : `services/fiscal.service.ts`, hooks `features/fiscal/useFiscal.ts` (clé `['fiscal-years']` ; clôture et réouverture invalident tout le cache).
+
 ## Exports CSV (`/exports?du=&au=`)
 - Format : `src/domain/csv.ts` (séparateur `;`, montants « 6,50 » sans séparateur de milliers, dates JJ/MM/AAAA, CRLF, UTF-8 avec BOM).
 - Contenu : `src/domain/exports.ts` (ventes détaillées, synthèse journalière avec écarts, TVA par taux + mention art. 293 B en franchise, paiements, ajustements, achats). Aucun recalcul de prix : uniquement les montants stockés.

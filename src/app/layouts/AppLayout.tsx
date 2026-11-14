@@ -14,6 +14,7 @@ const NAV: ReadonlyArray<{ to: string; label: string; end: boolean; icon?: React
   { to: ROUTES.charges, label: 'Charges', end: false, icon: <ChargesIcon /> },
   { to: ROUTES.stock, label: 'Stock', end: false },
   { to: ROUTES.exports, label: 'Exports', end: false },
+  { to: ROUTES.fiscalYears, label: 'Exercices', end: false },
   { to: ROUTES.catalog, label: 'Catalogue', end: false },
   { to: ROUTES.settings, label: 'Paramètres', end: false },
 ]
@@ -28,7 +29,7 @@ export function AppLayout() {
   return (
     <div className="flex min-h-dvh flex-col">
       {/* Bandeau blanc pleine largeur : logo, compte, navigation */}
-      <div className="border-b border-border bg-bg">
+      <div className="border-b border-border bg-bg print:hidden">
         <div className="mx-auto max-w-6xl px-4">
           <header className="flex items-center justify-between gap-3 py-3">
             <Logo className="h-10" />

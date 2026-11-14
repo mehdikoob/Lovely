@@ -800,6 +800,81 @@ begin
 end;
 $$;
 
+-- =============================================================================
+-- Clôture de l'exercice
+-- =============================================================================
+
+create function tests.test_30_fiscal_year_closing() returns setof text language plpgsql as $$
+declare
+  v_order  uuid := gen_random_uuid();
+  v_charge uuid := gen_random_uuid();
+  v_first  uuid;
+  v_second uuid;
+begin
+  delete from public.fiscal_years; -- indépendant des vrais exercices (tout est annulé à la fin)
+  return next is(tests.simple_order('2020-01-10', v_order), 'OK', 'commande saisie avant la clôture');
+  insert into public.purchases (purchase_date, product_name, total_ttc_cents, quantity) values ('2020-01-12', 'Pains', 900, 1);
+  insert into public.charges (id, label, category, amount_cents, periodicity, start_date)
+  values (v_charge, 'Loyer test', 'Loyer', 150000, 'monthly', '2020-01-05');
+
+  return next matches(tests.try_as(tests.employee(), $q$select public.close_fiscal_year('2020-01-31', '2020-01-01')$q$),
+    'réservée au gérant', 'employé : clôture refusée');
+  return next matches(tests.try_as(tests.admin(), $q$select public.close_fiscal_year('2020-01-31')$q$),
+    'début du premier exercice', 'premier exercice : date de début obligatoire');
+  return next matches(tests.try_as(tests.admin(), format('select public.close_fiscal_year(%L, %L)', current_date, '2020-01-01')),
+    'au plus tard hier', 'clôture impossible à une date non passée');
+  return next is(tests.try_as(tests.admin(), $q$select public.close_fiscal_year('2020-01-31', '2020-01-01')$q$),
+    'OK', 'clôture au 31/01/2020');
+  select id into v_first from public.fiscal_years where end_date = '2020-01-31';
+  return next matches(tests.try_as(tests.admin(), $q$insert into public.fiscal_years (start_date, end_date) values ('2020-02-01', '2020-02-02')$q$),
+    'permission denied', 'aucune écriture directe dans les exercices');
+
+  -- Tout est figé jusqu'au 31/01
+  return next matches(tests.simple_order('2020-01-15', gen_random_uuid()), 'Exercice clôturé', 'plus de nouvelle commande');
+  return next matches(tests.try_as(tests.admin(), format('delete from public.orders where id = %L', v_order)),
+    'Exercice clôturé', 'commande non supprimable');
+  return next matches(tests.try_as(tests.admin(), format('update public.order_lines set quantity = quantity where order_id = %L', v_order)),
+    'Exercice clôturé', 'ligne non modifiable');
+  return next matches(tests.try_as(tests.admin(), $q$update public.sales_days set closing_comment = 'x' where service_date = '2020-01-10'$q$),
+    'Exercice clôturé', 'comptages de la journée figés');
+  return next matches(tests.try_as(tests.admin(), $q$update public.purchases set total_ttc_cents = 1 where purchase_date = '2020-01-12'$q$),
+    'Exercice clôturé', 'achat non modifiable');
+  return next matches(tests.try_as(tests.admin(), $q$insert into public.purchases (purchase_date, product_name, total_ttc_cents, quantity) values ('2020-01-20', 'Pains', 900, 1)$q$),
+    'Exercice clôturé', 'pas de nouvel achat daté dans l''exercice');
+  return next is(tests.try_as(tests.admin(), $q$insert into public.purchases (purchase_date, product_name, total_ttc_cents, quantity) values ('2020-02-03', 'Pains', 900, 1)$q$),
+    'OK', 'achat après la clôture : possible');
+  return next matches(tests.try_as(tests.admin(), format('update public.charges set amount_cents = 1 where id = %L', v_charge)),
+    'Seule sa date de fin', 'montant d''une charge de l''exercice figé');
+  return next matches(tests.try_as(tests.admin(), format('update public.charges set end_date = %L where id = %L', '2020-01-20', v_charge)),
+    'Seule sa date de fin', 'fin de charge dans l''exercice refusée');
+  return next is(tests.try_as(tests.admin(), format('update public.charges set end_date = %L where id = %L', '2020-03-31', v_charge)),
+    'OK', 'fin de charge après la clôture : possible');
+  return next matches(tests.try_as(tests.admin(), format('delete from public.charges where id = %L', v_charge)),
+    'Seule sa date de fin', 'charge de l''exercice non supprimable');
+  return next is(tests.simple_order('2020-02-05', gen_random_uuid()), 'OK', 'commande après la clôture : possible');
+
+  -- Exercice suivant : commence le lendemain
+  return next matches(tests.try_as(tests.admin(), $q$select public.close_fiscal_year('2020-01-20')$q$),
+    'déjà clôturé', 'clôture antérieure refusée');
+  return next is(tests.try_as(tests.admin(), $q$select public.close_fiscal_year('2020-02-29', '2019-01-01')$q$),
+    'OK', 'second exercice');
+  select id into v_second from public.fiscal_years where end_date = '2020-02-29';
+  return next is((select start_date from public.fiscal_years where id = v_second), '2020-02-01'::date,
+    'le second exercice commence le lendemain de la clôture précédente');
+
+  -- Réouverture : seulement le dernier
+  return next matches(tests.try_as(tests.admin(), format('select public.reopen_fiscal_year(%L)', v_first)),
+    'Seul le dernier', 'un exercice ancien ne se rouvre pas avant le suivant');
+  return next matches(tests.try_as(tests.employee(), format('select public.reopen_fiscal_year(%L)', v_second)),
+    'réservée au gérant', 'employé : réouverture refusée');
+  return next is(tests.try_as(tests.admin(), format('select public.reopen_fiscal_year(%L)', v_second)), 'OK', 'réouverture du dernier');
+  return next is(tests.simple_order('2020-02-10', gen_random_uuid()), 'OK', 'février rouvert : commande possible');
+  return next matches(tests.simple_order('2020-01-16', gen_random_uuid()), 'Exercice clôturé', 'janvier toujours clôturé');
+  return next is(tests.try_as(tests.admin(), format('select public.reopen_fiscal_year(%L)', v_first)), 'OK', 'réouverture de janvier');
+  return next is(tests.simple_order('2020-01-16', gen_random_uuid()), 'OK', 'janvier rouvert : commande possible');
+end;
+$$;
+
 select * from runtests('tests'::name, '^test_');
 
 rollback;

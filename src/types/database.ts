@@ -318,6 +318,36 @@ export type Database = {
           },
         ]
       }
+      fiscal_years: {
+        Row: {
+          closed_at: string
+          closed_by: string | null
+          end_date: string
+          id: string
+          reopened_at: string | null
+          reopened_by: string | null
+          start_date: string
+        }
+        Insert: {
+          closed_at?: string
+          closed_by?: string | null
+          end_date: string
+          id?: string
+          reopened_at?: string | null
+          reopened_by?: string | null
+          start_date: string
+        }
+        Update: {
+          closed_at?: string
+          closed_by?: string | null
+          end_date?: string
+          id?: string
+          reopened_at?: string | null
+          reopened_by?: string | null
+          start_date?: string
+        }
+        Relationships: []
+      }
       formulas: {
         Row: {
           created_at: string
@@ -1457,6 +1487,14 @@ export type Database = {
       }
     }
     Functions: {
+      close_fiscal_year: {
+        Args: { p_end: string; p_start?: string }
+        Returns: Database["public"]["Tables"]["fiscal_years"]["Row"]
+      }
+      reopen_fiscal_year: {
+        Args: { p_id: string }
+        Returns: Database["public"]["Tables"]["fiscal_years"]["Row"]
+      }
       forget_trusted_devices: { Args: never; Returns: number }
       mfa_satisfied: { Args: never; Returns: boolean }
       resume_trusted_device: { Args: { p_token: string }; Returns: boolean }

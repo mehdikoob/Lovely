@@ -8,6 +8,7 @@ export const ROUTES = {
   stock: '/stock',
   charges: '/charges',
   exports: '/exports',
+  fiscalYears: '/exercices',
   catalog: '/catalogue',
   settings: '/parametres',
   login: '/connexion',
