@@ -3,6 +3,7 @@ import { Alert, Amount, Badge, Button, Dialog, cn } from '@/components/ui'
 import { CHANNEL_LABELS, SERVICE_MODE_LABELS, formatOrderNumber } from '@/domain/order'
 import type { DayOrderView } from '@/domain/sync'
 import { formatTime } from '@/lib/dates'
+import { InvoiceDialog } from '@/features/invoices/InvoiceDialog'
 
 type Props = {
   orders: DayOrderView[]
@@ -29,6 +30,7 @@ function orderTotal(order: DayOrderView): number {
 
 export function DayOrdersList({ orders, readOnly, editingId, onEdit, onDuplicate, onDelete, onRetry, onDiscard }: Props) {
   const [confirmDelete, setConfirmDelete] = useState<DayOrderView | null>(null)
+  const [invoiceFor, setInvoiceFor] = useState<string | null>(null)
 
   if (orders.length === 0) return <p className="text-muted">Aucune commande saisie pour cette journée.</p>
 
@@ -82,9 +84,9 @@ export function DayOrdersList({ orders, readOnly, editingId, onEdit, onDuplicate
                 </div>
               )}
 
-              {!readOnly && o.sync !== 'rejected' && (
+              {(!readOnly || (!isBatch && o.sync === 'synced')) && o.sync !== 'rejected' && (
                 <div className="mt-2 flex flex-wrap gap-2">
-                  {!isBatch && (
+                  {!readOnly && !isBatch && (
                     <>
                       <Button variant="secondary" size="md" onClick={() => onEdit(o)}>
                         Modifier
@@ -94,15 +96,24 @@ export function DayOrdersList({ orders, readOnly, editingId, onEdit, onDuplicate
                       </Button>
                     </>
                   )}
-                  <Button variant="ghost" size="md" onClick={() => setConfirmDelete(o)}>
-                    Supprimer
-                  </Button>
+                  {!isBatch && !cancelled && o.sync === 'synced' && (
+                    <Button variant="ghost" size="md" onClick={() => setInvoiceFor(o.order.id)}>
+                      Facture
+                    </Button>
+                  )}
+                  {!readOnly && (
+                    <Button variant="ghost" size="md" onClick={() => setConfirmDelete(o)}>
+                      Supprimer
+                    </Button>
+                  )}
                 </div>
               )}
             </li>
           )
         })}
       </ul>
+
+      {invoiceFor && <InvoiceDialog orderId={invoiceFor} onClose={() => setInvoiceFor(null)} />}
 
       {confirmDelete && (
         <Dialog

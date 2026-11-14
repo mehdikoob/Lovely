@@ -348,6 +348,69 @@ export type Database = {
         }
         Relationships: []
       }
+      invoices: {
+        Row: {
+          created_by: string | null
+          credit_of: string | null
+          customer_address: string
+          customer_name: string
+          id: string
+          issued_at: string
+          kind: Database["public"]["Enums"]["invoice_kind"]
+          lines: Json
+          number: string
+          order_id: string | null
+          order_number: string | null
+          payments: Json
+          sale_date: string
+          seller: Json
+          seq: number
+          total_cents: number
+          vat_mention: string | null
+          year: number
+        }
+        Insert: {
+          created_by?: string | null
+          credit_of?: string | null
+          customer_address?: string
+          customer_name?: string
+          id?: string
+          issued_at?: string
+          kind?: Database["public"]["Enums"]["invoice_kind"]
+          lines?: Json
+          number?: string
+          order_id?: string | null
+          order_number?: string | null
+          payments?: Json
+          sale_date?: string
+          seller?: Json
+          seq?: number
+          total_cents?: number
+          vat_mention?: string | null
+          year?: number
+        }
+        Update: {
+          created_by?: string | null
+          credit_of?: string | null
+          customer_address?: string
+          customer_name?: string
+          id?: string
+          issued_at?: string
+          kind?: Database["public"]["Enums"]["invoice_kind"]
+          lines?: Json
+          number?: string
+          order_id?: string | null
+          order_number?: string | null
+          payments?: Json
+          sale_date?: string
+          seller?: Json
+          seq?: number
+          total_cents?: number
+          vat_mention?: string | null
+          year?: number
+        }
+        Relationships: []
+      }
       formulas: {
         Row: {
           created_at: string
@@ -1217,6 +1280,12 @@ export type Database = {
       }
       settings: {
         Row: {
+          business_address: string
+          business_name: string
+          business_phone: string
+          invoice_footer: string
+          legal_name: string
+          siret: string
           cash_count_includes_float: boolean
           created_at: string
           default_cash_float_cents: number
@@ -1227,6 +1296,12 @@ export type Database = {
           vat_regime: Database["public"]["Enums"]["vat_regime"]
         }
         Insert: {
+          business_address?: string
+          business_name?: string
+          business_phone?: string
+          invoice_footer?: string
+          legal_name?: string
+          siret?: string
           cash_count_includes_float?: boolean
           created_at?: string
           default_cash_float_cents?: number
@@ -1237,6 +1312,12 @@ export type Database = {
           vat_regime?: Database["public"]["Enums"]["vat_regime"]
         }
         Update: {
+          business_address?: string
+          business_name?: string
+          business_phone?: string
+          invoice_footer?: string
+          legal_name?: string
+          siret?: string
           cash_count_includes_float?: boolean
           created_at?: string
           default_cash_float_cents?: number
@@ -1495,6 +1576,14 @@ export type Database = {
         Args: { p_id: string }
         Returns: Database["public"]["Tables"]["fiscal_years"]["Row"]
       }
+      create_invoice: {
+        Args: { p_customer_address?: string; p_customer_name: string; p_order_id: string }
+        Returns: Database["public"]["Tables"]["invoices"]["Row"]
+      }
+      create_credit_note: {
+        Args: { p_invoice_id: string }
+        Returns: Database["public"]["Tables"]["invoices"]["Row"]
+      }
       forget_trusted_devices: { Args: never; Returns: number }
       mfa_satisfied: { Args: never; Returns: boolean }
       resume_trusted_device: { Args: { p_token: string }; Returns: boolean }
@@ -1537,6 +1626,7 @@ export type Database = {
       }
     }
     Enums: {
+      invoice_kind: "invoice" | "credit_note"
       adjustment_kind: "sale" | "payment"
       charge_periodicity: "once" | "monthly" | "yearly"
       day_status: "draft" | "validated" | "locked"
@@ -1681,6 +1771,7 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
+      invoice_kind: ["invoice", "credit_note"],
       adjustment_kind: ["sale", "payment"],
       charge_periodicity: ["once", "monthly", "yearly"],
       day_status: ["draft", "validated", "locked"],

@@ -13,6 +13,7 @@ const NAV: ReadonlyArray<{ to: string; label: string; end: boolean; icon?: React
   { to: ROUTES.purchases, label: 'Achats', end: false },
   { to: ROUTES.charges, label: 'Charges', end: false, icon: <ChargesIcon /> },
   { to: ROUTES.stock, label: 'Stock', end: false },
+  { to: ROUTES.invoices, label: 'Factures', end: false },
   { to: ROUTES.exports, label: 'Exports', end: false },
   { to: ROUTES.fiscalYears, label: 'Exercices', end: false },
   { to: ROUTES.catalog, label: 'Catalogue', end: false },

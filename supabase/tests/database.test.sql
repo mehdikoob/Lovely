@@ -875,6 +875,65 @@ begin
 end;
 $$;
 
+-- =============================================================================
+-- Factures et avoirs
+-- =============================================================================
+
+create function tests.test_31_invoices() returns setof text language plpgsql as $$
+declare
+  v_order uuid := gen_random_uuid();
+  v_inv   public.invoices;
+  v_next  public.invoices;
+begin
+  update public.settings set business_name = '', legal_name = '', business_address = '', siret = '';
+  return next is(tests.simple_order('2020-01-10', v_order), 'OK', 'commande à facturer');
+  return next matches(tests.try_as(tests.admin(), format('select public.create_invoice(%L, %L)', v_order, 'Client')),
+    'Renseigne ton entreprise', 'facture refusée sans identité de l''entreprise');
+  update public.settings set business_name = 'O''81', legal_name = 'Test EI', business_address = '1 rue Test, 81000 Albi', siret = '12345678900011';
+
+  return next matches(tests.try_as(tests.employee(), format('select public.create_invoice(%L, %L)', v_order, 'Client')),
+    'réservée au gérant', 'employé : facture refusée');
+  return next matches(tests.try_as(tests.admin(), format('select public.create_invoice(%L, %L)', v_order, '  ')),
+    'Nom du client obligatoire', 'nom du client obligatoire');
+  return next is(tests.try_as(tests.admin(), format('select public.create_invoice(%L, %L, %L)', v_order, 'Société Dupont', '2 rue X')),
+    'OK', 'facture créée');
+  select * into v_inv from public.invoices where order_id = v_order and kind = 'invoice';
+  return next ok(v_inv.number ~ '^F-\d{4}-\d{4}$', 'numéro F-AAAA-NNNN');
+  return next is(v_inv.total_cents, 650, 'total repris de la commande');
+  return next is(jsonb_array_length(v_inv.lines), 1, 'lignes copiées');
+  return next is(v_inv.payments -> 0 ->> 'amount_cents', '650', 'paiement copié');
+  return next is(v_inv.seller ->> 'siret', '12345678900011', 'SIRET du vendeur figé dans la facture');
+  return next is(v_inv.sale_date, '2020-01-10'::date, 'date de la vente');
+  return next matches(tests.try_as(tests.admin(), format('select public.create_invoice(%L, %L)', v_order, 'Autre')),
+    'déjà facturée', 'une seule facture par commande');
+
+  -- Immuable
+  return next matches(tests.try_as(tests.admin(), format('update public.invoices set customer_name = %L where id = %L', 'X', v_inv.id)),
+    'permission denied', 'aucune écriture directe');
+  return next throws_ok(format('update public.invoices set customer_name = %L where id = %L', 'X', v_inv.id),
+    'P0001', 'Une facture ne se modifie pas : faire un avoir puis une nouvelle facture', 'facture non modifiable');
+  return next throws_ok(format('delete from public.invoices where id = %L', v_inv.id),
+    'P0001', 'Une facture ne se supprime pas : faire un avoir', 'facture non supprimable');
+
+  -- Avoir
+  return next is(tests.try_as(tests.admin(), format('select public.create_credit_note(%L)', v_inv.id)), 'OK', 'avoir créé');
+  return next is((select total_cents from public.invoices where credit_of = v_inv.id), -650, 'avoir : montant négatif');
+  return next ok((select number from public.invoices where credit_of = v_inv.id) ~ '^A-\d{4}-\d{4}$', 'avoir numéroté A-AAAA-NNNN');
+  return next matches(tests.try_as(tests.admin(), format('select public.create_credit_note(%L)', v_inv.id)),
+    'déjà annulée', 'un seul avoir par facture');
+  return next is(tests.try_as(tests.admin(), format('select public.create_invoice(%L, %L)', v_order, 'Dupont SARL')),
+    'OK', 'après l''avoir : nouvelle facture possible');
+  select * into v_next from public.invoices where order_id = v_order and kind = 'invoice' and id <> v_inv.id;
+  return next is(v_next.seq, v_inv.seq + 1, 'numéros consécutifs, sans trou');
+
+  -- La commande supprimée, les factures restent
+  return next is(tests.try_as(tests.admin(), format('delete from public.orders where id = %L', v_order)), 'OK', 'commande supprimée');
+  return next is((select count(*)::int from public.invoices where order_number = v_inv.order_number and order_id is null), 3,
+    'factures et avoir conservés après suppression de la commande');
+  return next matches(tests.try_as(null, 'select * from public.invoices'), 'permission denied', 'anonyme : aucune facture lisible');
+end;
+$$;
+
 select * from runtests('tests'::name, '^test_');
 
 rollback;

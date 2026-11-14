@@ -28,3 +28,16 @@
     animation-duration: 0.01ms !important;
   }
 }
+
+/* Impression d'un ticket (facture) : seule la zone .print-ticket-area est imprimée, au format étroit. */
+.print-ticket-area {
+  display: none;
+}
+@media print {
+  body.printing-ticket > *:not(.print-ticket-area) {
+    display: none !important;
+  }
+  body.printing-ticket > .print-ticket-area {
+    display: block;
+  }
+}
