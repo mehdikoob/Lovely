@@ -156,7 +156,7 @@ Ne jamais utiliser une couleur en dur : ajouter un token dans `theme.css`. Tout 
 - En Hobby, les déploiements depuis Git sont bloqués (« commit author did not have contributing access ») et la CLI l'est aussi si elle envoie les métadonnées Git. Procédure de mise en production (après confirmation du gérant) : `git archive HEAD` dans un dossier temporaire sans `.git`, y copier `.vercel/` (lien du projet) et `.vercelignore`, puis `npx vercel@latest deploy --prod --yes` depuis ce dossier. Vérifier ensuite que le CSS servi contient la couleur `--color-primary` de `theme.css`. En Pro, chaque push sur `main` déploiera la production.
 - Variables Vercel (Production et Preview) : `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` uniquement. Ne jamais ajouter l'intégration Supabase de Vercel (elle injecte la clé `service_role`).
 - Supabase → Authentication → URL Configuration : Site URL = https://o81.vercel.app ; Redirect URLs = `https://o81.vercel.app/**`, `https://o81-*.vercel.app/**` (previews) et `http://localhost:5173/**`.
-- Le connecteur Vercel de Claude n'a pas accès à l'espace « mehdi-koob-s-projects » (403) : les opérations Vercel se font dans le tableau de bord ou par la CLI (connectée sur le PC du gérant).
+- Connecteur Vercel de Claude : accès autorisé à l'espace « mehdi-koob-s-projects » le 14/11/2026 (`teamId` team_Lq3wvVVmxGxSOIAaENPt8zq0) pour lire projets et déploiements ; la mise en production reste faite par le gérant avec la CLI sur son PC.
 
 ## Sécurité et règles de travail
 - Front : uniquement `VITE_SUPABASE_URL` et `VITE_SUPABASE_ANON_KEY` (clé publishable). **Jamais** la clé `service_role` dans le code, le dépôt ou Vercel.
