@@ -37,10 +37,19 @@ export function nextFiscalStart(years: readonly FiscalYear[], firstDataDate: str
   return { start: firstDataDate ?? `${today.slice(0, 4)}-01-01`, isFirst: true }
 }
 
-/** Date de clôture proposée : dernier jour du mois précédent (jamais avant le début de l'exercice). */
+/**
+ * Date de clôture proposée : 31 décembre (exercice calé sur l'année civile, choix du gérant).
+ * Le dernier 31/12 déjà passé qui suit le début de l'exercice ; sinon le 31/12 de l'année du
+ * début, pas encore clôturable (`closableFrom` indique alors le 1er janvier suivant).
+ */
 export function suggestedClosingDate(start: string, today: string): string {
-  const lastOfPrevMonth = addDays(`${today.slice(0, 7)}-01`, -1)
-  return lastOfPrevMonth >= start ? lastOfPrevMonth : addDays(today, -1)
+  const lastPassed = `${Number(today.slice(0, 4)) - 1}-12-31`
+  return lastPassed >= start ? lastPassed : `${start.slice(0, 4)}-12-31`
+}
+
+/** Premier jour où l'exercice se terminant le `end` peut être clôturé (lendemain). */
+export function closableFrom(end: string): string {
+  return addDays(end, 1)
 }
 
 /** Vérification avant d'appeler la base (mêmes règles que close_fiscal_year), en message français. */

@@ -7,6 +7,7 @@ import {
   fiscalReportCsv,
   nextFiscalStart,
   suggestedClosingDate,
+  closableFrom,
   type FiscalYear,
 } from './fiscal'
 
@@ -30,9 +31,14 @@ describe('exercices', () => {
     expect(nextFiscalStart([], '2026-10-13', '2026-11-14')).toEqual({ start: '2026-10-13', isFirst: true })
     expect(nextFiscalStart([], null, '2026-11-14')).toEqual({ start: '2026-01-01', isFirst: true })
   })
-  it('date proposée : fin du mois précédent', () => {
-    expect(suggestedClosingDate('2026-10-13', '2026-11-14')).toBe('2026-10-31')
-    expect(suggestedClosingDate('2026-11-02', '2026-11-14')).toBe('2026-11-13')
+  it('date proposée : 31 décembre', () => {
+    // Premier exercice commencé en octobre 2026 : fin au 31/12/2026, clôturable dès le 01/01/2027
+    expect(suggestedClosingDate('2026-10-13', '2026-11-14')).toBe('2026-12-31')
+    expect(closableFrom('2026-12-31')).toBe('2027-01-01')
+    // En janvier : le 31/12 qui vient de passer
+    expect(suggestedClosingDate('2026-10-13', '2027-01-05')).toBe('2026-12-31')
+    // Exercice suivant (commence le 01/01/2027), plusieurs années plus tard : dernier 31/12 passé
+    expect(suggestedClosingDate('2027-01-01', '2029-03-01')).toBe('2028-12-31')
   })
   it('contrôle de la date', () => {
     expect(closingDateError('2026-10-13', '2026-11-14', '2026-11-14')).toMatch(/au plus tard hier/)

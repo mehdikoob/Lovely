@@ -7,6 +7,7 @@ import {
   closingDateError,
   nextFiscalStart,
   suggestedClosingDate,
+  closableFrom,
   type FiscalYear,
 } from '@/domain/fiscal'
 import { formatDate, formatDateTime, todayIso } from '@/lib/dates'
@@ -69,6 +70,8 @@ function CloseForm({ years, firstDataDate }: { years: FiscalYear[]; firstDataDat
   const effectiveStart = next.isFirst ? start : next.start
   const dateError = (next.isFirst && !start ? "Choisis le début de l'exercice." : null) ?? closingDateError(effectiveStart, end, today)
   const canPreview = !dateError
+  // Exercice pas encore terminé (ex. 31/12 de l'année en cours) : message explicatif plutôt qu'une erreur.
+  const notYet = !!end && end >= today && end >= effectiveStart
 
   return (
     <Card className="space-y-4">
@@ -95,14 +98,19 @@ function CloseForm({ years, firstDataDate }: { years: FiscalYear[]; firstDataDat
           type="date"
           value={end}
           min={effectiveStart}
-          max={todayIso(new Date(Date.now() - 86_400_000))}
-          error={end && dateError ? dateError : undefined}
+          error={end && dateError && !notYet ? dateError : undefined}
           onChange={(e) => {
             setEnd(e.target.value)
             setConfirming(false)
           }}
         />
       </div>
+
+      {notYet && (
+        <Alert tone="info">
+          L'exercice se termine le {formatDate(end)} : clôture possible à partir du {formatDate(closableFrom(end))}.
+        </Alert>
+      )}
 
       {canPreview && (
         <div className="rounded-card border border-border bg-bg p-4">
