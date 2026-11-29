@@ -4,6 +4,10 @@ node_modules
 !.env.example
 coverage
 dist
-supabase
+# Dossier serveur exclu, sauf le module pur partagé avec les tests du front (sauvegarde mensuelle)
+supabase/*
+!supabase/functions
+supabase/functions/*
+!supabase/functions/_shared
 assets
 .claude
