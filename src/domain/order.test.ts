@@ -7,8 +7,7 @@ import {
   computeLines,
   resolvePayments,
   summarizeOrder,
-  type DraftLine,
-} from './order'
+  type DraftLine, parsePercentInput, percentDiscountBp, percentDiscountName } from './order'
 
 let n = 0
 const id = () => `id-${++n}`
@@ -150,5 +149,27 @@ describe('formatOrderNumber', () => {
     expect(formatOrderNumber('100042')).toBe('#100042')
     expect(formatOrderNumber('010001')).toBe('#010001')
     expect(formatOrderNumber(null)).toBe('#…')
+  })
+})
+
+describe('remises en pourcentage (5 %, 10 %, libre)', () => {
+  it('nom de ligne et taux relu depuis le nom', () => {
+    expect(percentDiscountName(500)).toBe('Remise fidélité 5 %')
+    expect(percentDiscountName(1000)).toBe('Remise 10 %')
+    expect(percentDiscountName(750)).toBe('Remise 7,5 %')
+    expect(percentDiscountBp('Remise fidélité 5 %')).toBe(500)
+    expect(percentDiscountBp('Remise 10 %')).toBe(1000)
+    expect(percentDiscountBp('Remise 7,5 %')).toBe(750)
+    expect(percentDiscountBp('Remise')).toBeNull()
+    expect(percentDiscountBp('Remise 0 %')).toBeNull()
+  })
+  it('saisie libre', () => {
+    expect(parsePercentInput('15')).toBe(1500)
+    expect(parsePercentInput(' 7,5 % ')).toBe(750)
+    expect(parsePercentInput('100')).toBe(10000)
+    expect(parsePercentInput('0')).toBeNull()
+    expect(parsePercentInput('120')).toBeNull()
+    expect(parsePercentInput('abc')).toBeNull()
+    expect(parsePercentInput('-5')).toBeNull()
   })
 })

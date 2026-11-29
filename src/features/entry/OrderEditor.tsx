@@ -4,7 +4,11 @@ import { sortByOrder } from '@/domain/catalog'
 import { formatAmountInput, formatEuros, parseEuros } from '@/domain/money'
 import {
   ENTRY_SERVICE_MODES,
+  PRESET_DISCOUNTS_BP,
+  LOYALTY_DISCOUNT_BP,
   SERVICE_MODE_LABELS,
+  formatPercentBp,
+  parsePercentInput,
   computeLineTotals,
   summarizeOrder,
   type DraftLine,
@@ -13,8 +17,8 @@ import {
 import type { CatalogData } from '@/services/catalog.service'
 import type { EntryReference } from '@/services/entry.service'
 import {
-  hasLoyaltyDiscount,
-  toggleLoyaltyDiscount,
+  applyPercentDiscount,
+  percentDiscountOf,
   addSupplement,
   removeLine,
   setLineType,
@@ -93,11 +97,10 @@ export function OrderEditor({ state, onChange, ctx, catalog, reference, readOnly
         </ul>
       )}
 
-      {/* Remise fidélité : le bouton disparaît une fois appliquée ; on la retire avec « Retirer » sur sa ligne. */}
-      {!readOnly && !hasLoyaltyDiscount(state) && state.lines.some((l) => l.line_type === 'sale' || l.line_type === 'promo') && (
-        <Button variant="secondary" size="md" onClick={() => onChange((prev) => toggleLoyaltyDiscount(prev, newId))}>
-          Remise Fidélité
-        </Button>
+      {/* Remise : 5 % fidélité, 10 % ou taux libre. Les boutons disparaissent une fois la remise appliquée ;
+          on la retire avec « Retirer » sur sa ligne. */}
+      {!readOnly && percentDiscountOf(state) === null && state.lines.some((l) => l.line_type === 'sale' || l.line_type === 'promo') && (
+        <DiscountPicker onApply={(bp) => onChange((prev) => applyPercentDiscount(prev, bp, newId))} />
       )}
 
       <div className="flex items-end justify-between gap-3 border-t border-border pt-3">
@@ -407,6 +410,74 @@ function PaymentSection({ state, onChange, reference, total, readOnly }: Payment
         >
           Un seul moyen de paiement
         </Button>
+      )}
+    </div>
+  )
+}
+
+/** Choix de la remise : 5 % fidélité, 10 %, ou pourcentage libre saisi au clavier. */
+function DiscountPicker({ onApply }: { onApply: (bp: number) => void }) {
+  const [custom, setCustom] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  function applyCustom() {
+    const bp = parsePercentInput(custom ?? '')
+    if (bp === null) return setError('Pourcentage entre 0 et 100, par exemple 15 ou 7,5.')
+    setError(null)
+    setCustom(null)
+    onApply(bp)
+  }
+
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-sm font-medium text-muted">Remise</span>
+        {PRESET_DISCOUNTS_BP.map((bp) => (
+          <Button key={bp} variant="secondary" size="md" onClick={() => onApply(bp)}>
+            {bp === LOYALTY_DISCOUNT_BP ? `Fidélité ${formatPercentBp(bp)} %` : `${formatPercentBp(bp)} %`}
+          </Button>
+        ))}
+        {custom === null && (
+          <Button variant="ghost" size="md" onClick={() => setCustom('')}>
+            Autre %
+          </Button>
+        )}
+      </div>
+      {custom !== null && (
+        <form
+          className="flex flex-wrap items-center gap-2"
+          onSubmit={(e) => {
+            e.preventDefault()
+            applyCustom()
+          }}
+        >
+          <label className="flex items-center gap-2">
+            <span className="sr-only">Remise en pourcentage</span>
+            <input
+              autoFocus
+              inputMode="decimal"
+              placeholder="15"
+              value={custom}
+              onChange={(e) => setCustom(e.target.value)}
+              className="tabular block min-h-12 w-24 rounded-card border border-border bg-bg px-3 text-right text-lg focus:outline-none focus:ring-2 focus:ring-primary"
+            />
+            <span className="text-lg">%</span>
+          </label>
+          <Button type="submit" size="md">
+            Appliquer
+          </Button>
+          <Button
+            variant="ghost"
+            size="md"
+            onClick={() => {
+              setCustom(null)
+              setError(null)
+            }}
+          >
+            Annuler
+          </Button>
+          {error && <p className="w-full text-sm text-primary">{error}</p>}
+        </form>
       )}
     </div>
   )

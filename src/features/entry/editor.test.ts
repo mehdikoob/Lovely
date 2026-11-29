@@ -11,7 +11,9 @@ import {
   duplicateOrder,
   editorFromOrder,
   emptyEditor,
+  applyPercentDiscount,
   hasLoyaltyDiscount,
+  percentDiscountOf,
   refreshLoyaltyDiscount,
   removeLine,
   setLineType,
@@ -113,6 +115,25 @@ describe('éditeur de commande', () => {
     expect(refreshLoyaltyDiscount(removeLine(s, s.lines[0]!.id)).lines).toEqual([])
     // Second appui : retirée
     expect(hasLoyaltyDiscount(toggleLoyaltyDiscount(s, newId))).toBe(false)
+  })
+
+  it('Remise 10 % ou libre : une seule remise à la fois, recalculée à chaque modification', () => {
+    let s = addProduct(emptyEditor(newId, 'pm-cash'), crispy, ctx, newId)
+    s = applyPercentDiscount(s, 1000, newId)
+    expect(percentDiscountOf(s)).toBe(1000)
+    expect(s.lines.map((l) => [l.line_type, l.product_name, l.unit_price_cents])).toEqual([
+      ['sale', 'Crispy', 650],
+      ['discount', 'Remise 10 %', 65],
+    ])
+    // Remise libre 15 % : remplace la 10 %
+    s = applyPercentDiscount(s, 1500, newId)
+    expect(s.lines.filter((l) => l.line_type === 'discount').map((l) => [l.product_name, l.unit_price_cents])).toEqual([['Remise 15 %', 98]])
+    // Trois Crispy : 19,50 € → 2,93 € de remise
+    s = refreshLoyaltyDiscount(setQuantity(s, s.lines[0]!.id, 3))
+    expect(s.lines[1]?.unit_price_cents).toBe(293)
+    expect(hasLoyaltyDiscount(s)).toBe(false)
+    // Commande vide : rien à remiser
+    expect(applyPercentDiscount(emptyEditor(newId, null), 1000, newId).lines).toEqual([])
   })
 
   it('une remise ne dépasse pas les ventes', () => {

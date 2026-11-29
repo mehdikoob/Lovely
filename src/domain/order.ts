@@ -144,9 +144,38 @@ export function summarizeOrder(lines: readonly DraftLine[], status: OrderStatus 
   }
 }
 
-/** Remise fidélité : 5 % de la commande, un seul bouton (gérant, 16/10/2026). */
+/** Remise fidélité : 5 % de la commande (gérant, 16/10/2026). */
 export const LOYALTY_DISCOUNT_BP = 500
 export const LOYALTY_DISCOUNT_NAME = 'Remise fidélité 5 %'
+
+/** Remises proposées en un appui (gérant, 29/11/2026) : 5 % fidélité, 10 % ; sinon pourcentage libre. */
+export const PRESET_DISCOUNTS_BP = [LOYALTY_DISCOUNT_BP, 1000] as const
+
+/** Pourcentage affiché « 7,5 » à partir de points de base (750). */
+export function formatPercentBp(bp: number): string {
+  return (bp / 100).toLocaleString('fr-FR', { maximumFractionDigits: 2 })
+}
+
+/** Nom de la ligne de remise en pourcentage : il porte le taux, ce qui permet de la recalculer. */
+export function percentDiscountName(bp: number): string {
+  return bp === LOYALTY_DISCOUNT_BP ? LOYALTY_DISCOUNT_NAME : `Remise ${formatPercentBp(bp)} %`
+}
+
+/** Taux (points de base) d'une ligne de remise en pourcentage, d'après son nom ; null pour une remise en euros. */
+export function percentDiscountBp(productName: string): number | null {
+  const m = /^Remise (?:fidélité )?(\d+(?:,\d{1,2})?) %$/.exec(productName)
+  if (!m) return null
+  const bp = Math.round(Number(m[1]!.replace(',', '.')) * 100)
+  return bp > 0 && bp <= 10000 ? bp : null
+}
+
+/** Saisie d'une remise libre en % (« 15 », « 7,5 ») → points de base ; null si invalide (0 < % ≤ 100). */
+export function parsePercentInput(input: string): number | null {
+  const t = input.trim().replace('%', '').trim().replace(',', '.')
+  if (!/^\d+(\.\d{1,2})?$/.test(t)) return null
+  const bp = Math.round(Number(t) * 100)
+  return bp > 0 && bp <= 10000 ? bp : null
+}
 
 /**
  * Remise en pourcentage → montant en centimes, sur la base des ventes de la commande.
