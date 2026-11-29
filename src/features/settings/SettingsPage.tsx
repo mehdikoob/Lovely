@@ -10,6 +10,7 @@ import type { EntryReference, PaymentMethod } from '@/services/entry.service'
 import { savePaymentMethod, setDefaultPaymentMethod, updateSettings } from '@/services/settings.service'
 import { entryKeys, useEntryReference } from '@/features/entry/useEntry'
 import { SupabaseStatus } from '@/features/system/SupabaseStatus'
+import { BackupSettings } from './BackupSettings'
 import { BusinessSettings } from './BusinessSettings'
 import { UsersSettings } from './UsersSettings'
 
@@ -41,6 +42,7 @@ export function SettingsPage() {
       ) : (
         <>
           <BusinessSettings />
+          <BackupSettings />
           <CashSettings reference={reference.data} />
           <PaymentMethods reference={reference.data} />
           <UsersSettings />

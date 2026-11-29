@@ -1280,6 +1280,7 @@ export type Database = {
       }
       settings: {
         Row: {
+          backup_email: string
           business_address: string
           business_name: string
           business_phone: string
@@ -1296,6 +1297,7 @@ export type Database = {
           vat_regime: Database["public"]["Enums"]["vat_regime"]
         }
         Insert: {
+          backup_email?: string
           business_address?: string
           business_name?: string
           business_phone?: string
@@ -1312,6 +1314,7 @@ export type Database = {
           vat_regime?: Database["public"]["Enums"]["vat_regime"]
         }
         Update: {
+          backup_email?: string
           business_address?: string
           business_name?: string
           business_phone?: string

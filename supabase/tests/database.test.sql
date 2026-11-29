@@ -934,6 +934,27 @@ begin
 end;
 $$;
 
+-- =============================================================================
+-- Sauvegarde mensuelle
+-- =============================================================================
+
+create function tests.test_32_monthly_export_secret() returns setof text language plpgsql as $$
+declare
+  v_secret text := (select decrypted_secret from vault.decrypted_secrets where name = 'monthly_export_secret');
+begin
+  return next ok(length(v_secret) = 64, 'secret aléatoire de 32 octets dans le coffre');
+  return next ok(public.export_secret_ok(v_secret), 'bon secret accepté');
+  return next ok(not public.export_secret_ok('mauvais'), 'mauvais secret refusé');
+  return next ok(not public.export_secret_ok(''), 'secret vide refusé');
+  return next matches(tests.try_as(tests.admin(), format('select public.export_secret_ok(%L)', v_secret)),
+    'permission denied', 'gérant connecté : vérification du secret interdite (clé serveur seulement)');
+  return next matches(tests.try_as(null, format('select public.export_secret_ok(%L)', v_secret)),
+    'permission denied', 'anonyme : interdit');
+  return next is((select schedule from cron.job where jobname = 'o81-monthly-export'), '0 6 5 * *',
+    'envoi planifié le 5 de chaque mois');
+end;
+$$;
+
 select * from runtests('tests'::name, '^test_');
 
 rollback;
