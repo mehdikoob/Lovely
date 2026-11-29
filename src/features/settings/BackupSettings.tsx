@@ -35,8 +35,9 @@ export function BackupSettings() {
       <div>
         <h2 className="text-2xl">Sauvegarde mensuelle</h2>
         <p className="text-sm text-muted">
-          Le <strong className="text-text">5 de chaque mois</strong>, un fichier Excel des commandes du mois précédent (commandes, produits,
-          journées, montants et paiements) est envoyé automatiquement à cette adresse. Garde ces e-mails : ce sont tes copies de secours.
+          Le <strong className="text-text">5 de chaque mois</strong>, un fichier Excel des commandes des <strong className="text-text">12 derniers mois</strong>{' '}
+          (récap, un onglet par mois, produits, journées, montants et paiements) est envoyé automatiquement à cette adresse. Il est recalculé à
+          chaque envoi : une commande saisie en retard apparaît dans le fichier suivant. Le dernier fichier reçu remplace les précédents.
         </p>
       </div>
       {current.isError && <Alert tone="danger">{errorMessage(current.error)}</Alert>}
@@ -52,14 +53,15 @@ export function BackupSettings() {
 
       <div className="flex flex-wrap items-center gap-3 border-t border-border pt-4">
         <Button variant="ghost" disabled={!saved || send.isPending} onClick={() => send.mutate()}>
-          {send.isPending ? 'Envoi…' : 'Envoyer maintenant (mois dernier)'}
+          {send.isPending ? 'Envoi…' : 'Envoyer maintenant'}
         </Button>
         <span className="text-sm text-muted">Pour vérifier que tout fonctionne.</span>
       </div>
       {send.isError && <Alert tone="danger">{errorMessage(send.error)}</Alert>}
       {send.data && (
         <Alert tone="success">
-          Sauvegarde envoyée à {send.data.sent_to} : {send.data.orders} commande(s), {formatEuros(send.data.total_cents)}.
+          Sauvegarde envoyée à {send.data.sent_to} : 12 derniers mois, dont {send.data.orders} commande(s) et{' '}
+          {formatEuros(send.data.total_cents)} le mois dernier.
         </Alert>
       )}
     </Card>

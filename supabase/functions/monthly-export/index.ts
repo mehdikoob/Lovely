@@ -1,11 +1,12 @@
-// Sauvegarde mensuelle des commandes : fichier Excel du mois précédent envoyé par e-mail (Brevo ou Resend).
+// Sauvegarde mensuelle des commandes : fichier Excel des 12 derniers mois (jusqu'au mois précédent),
+// recalculé à chaque envoi pour rattraper les saisies en retard, envoyé par e-mail (Brevo ou Resend).
 // Appelée le 5 de chaque mois par pg_cron (en-tête x-export-secret, vérifié par la base), ou à la
 // demande depuis Paramètres par un administrateur (session + double authentification).
 // Secrets de la fonction : BREVO_API_KEY + BACKUP_FROM (adresse d'expéditeur validée dans Brevo),
 // ou à défaut RESEND_API_KEY (+ BACKUP_FROM facultatif).
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4'
 import * as XLSX from 'npm:xlsx@0.18.5'
-import { buildMonthlyExport, monthLabel, monthRange, parisToday, previousMonth } from '../_shared/monthlyExport.ts'
+import { backupRange, buildBackupExport, monthLabel, parisToday, previousMonth } from '../_shared/monthlyExport.ts'
 
 const ALLOWED_ORIGINS = ['https://o81.vercel.app', 'http://localhost:5173']
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/
@@ -77,8 +78,8 @@ Deno.serve(async (req) => {
     if (!brevoKey && !resendKey) return fail("Service d'e-mail non configuré (clé Brevo manquante)", 500)
     if (brevoKey && !from) return fail("Adresse d'expéditeur manquante (secret BACKUP_FROM)", 500)
 
-    // 2. Données du mois (montants stockés uniquement).
-    const { first, last } = monthRange(month)
+    // 2. Données des 12 derniers mois (montants stockés uniquement).
+    const { first, last } = backupRange(month)
     const { data: days, error: dError } = await admin
       .from('sales_days')
       .select('id, service_date, status')
@@ -101,9 +102,11 @@ Deno.serve(async (req) => {
       ? await all((a, b) =>
           admin
             .from('orders')
-            .select('id, sales_day_id, entry_mode, service_mode, status, order_number, created_at, note')
-            .in('sales_day_id', dayIds)
+            .select('id, sales_day_id, entry_mode, service_mode, status, order_number, created_at, note, sales_days!inner(service_date)')
+            .gte('sales_days.service_date', first)
+            .lte('sales_days.service_date', last)
             .order('created_at')
+            .order('id')
             .range(a, b),
         )
       : []
@@ -111,9 +114,11 @@ Deno.serve(async (req) => {
       ? await all((a, b) =>
           admin
             .from('order_lines')
-            .select('order_id, parent_line_id, line_type, product_name, variant_name, is_menu, quantity, total_ttc_cents, created_at, orders!inner(sales_day_id)')
-            .in('orders.sales_day_id', dayIds)
+            .select('order_id, parent_line_id, line_type, product_name, variant_name, is_menu, quantity, total_ttc_cents, created_at, orders!inner(sales_days!inner(service_date))')
+            .gte('orders.sales_days.service_date', first)
+            .lte('orders.sales_days.service_date', last)
             .order('created_at')
+            .order('id')
             .range(a, b),
         )
       : []
@@ -121,16 +126,18 @@ Deno.serve(async (req) => {
       ? await all((a, b) =>
           admin
             .from('payments')
-            .select('sales_day_id, order_id, amount_cents, payment_methods(name)')
-            .in('sales_day_id', dayIds)
+            .select('sales_day_id, order_id, amount_cents, payment_methods(name), sales_days!inner(service_date)')
+            .gte('sales_days.service_date', first)
+            .lte('sales_days.service_date', last)
             .order('created_at')
+            .order('id')
             .range(a, b),
         )
       : []
 
-    const report = buildMonthlyExport(month, {
+    const report = buildBackupExport(month, {
       days: days as never,
-      orders: orders as never,
+      orders: orders.map(({ sales_days: _d, ...o }) => o) as never,
       lines: lines.map(({ orders: _o, ...l }) => l) as never,
       payments: payments.map((p) => ({
         sales_day_id: p.sales_day_id as string,
@@ -154,17 +161,26 @@ Deno.serve(async (req) => {
       XLSX.utils.book_append_sheet(book, ws, sheet.name)
     }
     const content = XLSX.write(book, { type: 'base64', bookType: 'xlsx' }) as string
-    const filename = `o81-commandes-${month}.xlsx`
+    const filename = `o81-sauvegarde-${month}.xlsx`
 
     // 4. Envoi.
     const label = monthLabel(month)
     const name = String(settings.business_name || "O'81")
+    // Période réellement couverte : du premier mois saisi (dans la fenêtre de 12 mois) au mois écoulé.
+    const firstMonth = report.perMonth[0]?.month ?? month
+    const period = firstMonth === month ? label : `${monthLabel(firstMonth)} à ${label}`
+    const lastMonth = report.perMonth.find((t) => t.month === month)
+    const monthRows = report.perMonth
+      .map((t) => `<tr><td style="padding:2px 12px 2px 0">${escapeHtml(monthLabel(t.month))}</td><td style="padding:2px 12px 2px 0;text-align:right">${t.orderCount}</td><td style="text-align:right">${escapeHtml(formatEuros(t.totalCents))}</td></tr>`)
+      .join('')
     const html = `<p>Bonjour,</p>
-<p>Voici la sauvegarde des commandes de <strong>${escapeHtml(label)}</strong> pour ${escapeHtml(name)} :</p>
-<ul><li>${report.orderCount} commande(s)</li><li>Total des ventes : <strong>${escapeHtml(formatEuros(report.totalCents))}</strong></li></ul>
-<p>Le fichier Excel joint contient le détail : commandes, produits vendus et journées.</p>
-<p style="color:#656969;font-size:12px">Envoi automatique le 5 de chaque mois. Garde cet e-mail : il sert de copie de secours de tes données.</p>`
-    const subject = `${name} — sauvegarde des commandes de ${label}`
+<p>Voici la sauvegarde des commandes de ${escapeHtml(name)} : <strong>${escapeHtml(period)}</strong>.</p>
+<p>${escapeHtml(label.charAt(0).toUpperCase() + label.slice(1))} : <strong>${lastMonth ? lastMonth.orderCount : 0} commande(s)</strong>, ${escapeHtml(formatEuros(lastMonth ? lastMonth.totalCents : 0))} de ventes.</p>
+<table style="border-collapse:collapse;font-size:14px"><tr><th style="text-align:left;padding-right:12px">Mois</th><th style="text-align:right;padding-right:12px">Commandes</th><th style="text-align:right">Ventes</th></tr>${monthRows}</table>
+<p>Le fichier Excel joint contient un récapitulatif, un onglet par mois (avec la date de saisie de chaque commande), les produits vendus et les journées.</p>
+<p><strong>Ce fichier remplace les précédents</strong> : il couvre jusqu'à 12 mois, est recalculé à chaque envoi et reprend aussi les commandes saisies en retard.</p>
+<p style="color:#656969;font-size:12px">Envoi automatique le 5 de chaque mois. Garde ces e-mails : ce sont les copies de secours de tes données.</p>`
+    const subject = `${name} — sauvegarde des commandes (${period})`
     const res = brevoKey
       ? await fetch('https://api.brevo.com/v3/smtp/email', {
           method: 'POST',
@@ -194,7 +210,15 @@ Deno.serve(async (req) => {
       console.error(service, res.status, detail)
       return fail(`Envoi de l'e-mail refusé par ${service} (${res.status}) : vérifie la clé et l'adresse d'expéditeur`, 502)
     }
-    return reply({ ok: true, month, orders: report.orderCount, total_cents: report.totalCents, sent_to: to })
+    return reply({
+      ok: true,
+      month,
+      orders: lastMonth ? lastMonth.orderCount : 0,
+      total_cents: lastMonth ? lastMonth.totalCents : 0,
+      period_orders: report.orderCount,
+      period_total_cents: report.totalCents,
+      sent_to: to,
+    })
   } catch (e) {
     console.error(String((e as { message?: unknown })?.message ?? e))
     return fail('Erreur serveur pendant la sauvegarde, réessaie dans un instant', 500)

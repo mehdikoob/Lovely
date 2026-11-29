@@ -1,5 +1,5 @@
 /**
- * Sauvegarde mensuelle des commandes : contenu des feuilles Excel (fonctions pures, sans Deno ni
+ * Sauvegarde mensuelle des commandes (12 derniers mois) : contenu des feuilles Excel (fonctions pures, sans Deno ni
  * Supabase). Utilisé par la fonction serveur `monthly-export` et testé par Vitest
  * (src/domain/monthlyExport.test.ts). Aucun recalcul de prix : uniquement les montants stockés.
  */
@@ -62,25 +62,71 @@ export function monthLabel(month: string): string {
 }
 
 const frDate = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`
-const parisTime = (iso: string) =>
-  new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit' }).format(new Date(iso))
 const euros = (cents: number) => Math.round(cents) / 100
 const sum = (values: number[]) => values.reduce((a, b) => a + b, 0)
 
-export type MonthlyExport = {
-  month: string
+/** Les `count` mois se terminant par `endMonth` inclus, du plus ancien au plus récent. */
+export function monthsEnding(endMonth: string, count: number): string[] {
+  const out: string[] = []
+  let y = Number(endMonth.slice(0, 4))
+  let m = Number(endMonth.slice(5, 7))
+  for (let i = 0; i < count; i++) {
+    out.unshift(`${y}-${String(m).padStart(2, '0')}`)
+    m -= 1
+    if (m === 0) {
+      m = 12
+      y -= 1
+    }
+  }
+  return out
+}
+
+/** Période couverte par la sauvegarde : les 12 mois se terminant par `endMonth`. */
+export const BACKUP_MONTHS = 12
+export function backupRange(endMonth: string): { first: string; last: string; months: string[] } {
+  const months = monthsEnding(endMonth, BACKUP_MONTHS)
+  return { first: monthRange(months[0]!).first, last: monthRange(endMonth).last, months }
+}
+
+const parisDateTime = (iso: string) =>
+  new Intl.DateTimeFormat('fr-FR', {
+    timeZone: 'Europe/Paris',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+    .format(new Date(iso))
+    .replace(',', '')
+const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+
+export type MonthTotals = { month: string; orderCount: number; totalCents: number }
+
+export type BackupExport = {
+  endMonth: string
+  months: string[]
+  /** Mois ayant au moins une journée saisie, du plus ancien au plus récent. */
+  perMonth: MonthTotals[]
+  /** Totaux sur toute la période (commandes servies, lots compris). */
   orderCount: number
-  /** Total des commandes servies (lots compris), en centimes. */
   totalCents: number
   sheets: Sheet[]
 }
 
-export function buildMonthlyExport(
-  month: string,
+/**
+ * Sauvegarde cumulative (gérant, 29/11/2026) : les 12 derniers mois, recalculés à chaque envoi pour
+ * rattraper les commandes saisies en retard. Onglets : Récap (un mois par ligne), un onglet par mois
+ * (détail des commandes, date de saisie), Produits et Journées sur toute la période.
+ */
+export function buildBackupExport(
+  endMonth: string,
   data: { days: ExportDay[]; orders: ExportOrder[]; lines: ExportLine[]; payments: ExportPayment[] },
-): MonthlyExport {
+): BackupExport {
+  const { months } = backupRange(endMonth)
   const dayById = new Map(data.days.map((d) => [d.id, d]))
   const dateOf = (dayId: string) => dayById.get(dayId)?.service_date ?? ''
+  const monthOf = (dayId: string) => dateOf(dayId).slice(0, 7)
   const orders = [...data.orders].sort(
     (a, b) => dateOf(a.sales_day_id).localeCompare(dateOf(b.sales_day_id)) || a.created_at.localeCompare(b.created_at),
   )
@@ -89,36 +135,58 @@ export function buildMonthlyExport(
   const methods = [...new Set(data.payments.map((p) => p.method))].sort((a, b) => a.localeCompare(b, 'fr'))
   const orderTotal = (o: ExportOrder) => sum((linesByOrder.get(o.id) ?? []).map((l) => l.total_ttc_cents))
   const paidBy = (rows: ExportPayment[], method: string) => sum(rows.filter((p) => p.method === method).map((p) => p.amount_cents))
+  const served = orders.filter((o) => o.status !== 'cancelled')
+  const counted = (list: ExportOrder[]) => list.filter((o) => o.entry_mode === 'order').length
+  const number = (o: ExportOrder) => (o.entry_mode === 'batch' ? 'Lot' : o.order_number ? `#${o.order_number}` : '')
+  const activeMonths = months.filter((m) => data.days.some((d) => d.service_date.startsWith(m)))
+  const methodCols = (start: number) => methods.map((_, i) => start + i)
 
-  // Feuille 1 : une ligne par commande
-  const orderRows: Cell[][] = [
-    ['Date', 'N°', 'Heure', 'Saisie', 'Mode', 'Statut', 'Détail', 'Total (€)', ...methods.map((m) => `${m} (€)`), 'Note'],
-  ]
-  for (const o of orders) {
-    const lines = (linesByOrder.get(o.id) ?? []).filter((l) => !l.parent_line_id && l.line_type !== 'discount')
-    const payments = data.payments.filter((p) => p.order_id === o.id)
-    orderRows.push([
-      frDate(dateOf(o.sales_day_id)),
-      o.entry_mode === 'batch' ? 'Lot' : o.order_number ? `#${o.order_number}` : '',
-      parisTime(o.created_at),
-      o.entry_mode === 'batch' ? 'Lot' : 'Commande',
-      SERVICE_MODES[o.service_mode] ?? o.service_mode,
-      STATUSES[o.status] ?? o.status,
-      lines.map((l) => `${l.quantity > 1 ? `${l.quantity}× ` : ''}${l.product_name}${l.variant_name ? ` – ${l.variant_name}` : ''}${l.is_menu ? ' (menu)' : ''}`).join(', '),
-      euros(orderTotal(o)),
-      ...methods.map((m) => euros(paidBy(payments, m))),
-      o.note ?? '',
-    ])
+  // Récap : un mois par ligne
+  const perMonth: MonthTotals[] = activeMonths.map((m) => {
+    const list = served.filter((o) => monthOf(o.sales_day_id) === m)
+    return { month: m, orderCount: counted(list), totalCents: sum(list.map(orderTotal)) }
+  })
+  const recapRows: Cell[][] = [['Mois', 'Commandes', 'Ventes (€)', ...methods.map((m) => `${m} (€)`)]]
+  for (const t of perMonth) {
+    const payments = data.payments.filter((p) => monthOf(p.sales_day_id) === t.month)
+    recapRows.push([capitalize(monthLabel(t.month)), t.orderCount, euros(t.totalCents), ...methods.map((m) => euros(paidBy(payments, m)))])
   }
+  const totalCents = sum(served.map(orderTotal))
+  recapRows.push(['TOTAL', counted(served), euros(totalCents), ...methods.map((m) => euros(paidBy(data.payments, m)))])
 
-  // Feuille 2 : une ligne par produit vendu
+  // Un onglet par mois : une ligne par commande
+  const monthSheets: Sheet[] = activeMonths.map((m) => {
+    const rows: Cell[][] = [
+      ['Date', 'N°', 'Saisie le', 'Saisie', 'Mode', 'Statut', 'Détail', 'Total (€)', ...methods.map((x) => `${x} (€)`), 'Note'],
+    ]
+    for (const o of orders.filter((x) => monthOf(x.sales_day_id) === m)) {
+      const lines = (linesByOrder.get(o.id) ?? []).filter((l) => !l.parent_line_id && l.line_type !== 'discount')
+      const payments = data.payments.filter((p) => p.order_id === o.id)
+      rows.push([
+        frDate(dateOf(o.sales_day_id)),
+        number(o),
+        parisDateTime(o.created_at),
+        o.entry_mode === 'batch' ? 'Lot' : 'Commande',
+        SERVICE_MODES[o.service_mode] ?? o.service_mode,
+        STATUSES[o.status] ?? o.status,
+        lines
+          .map((l) => `${l.quantity > 1 ? `${l.quantity}× ` : ''}${l.product_name}${l.variant_name ? ` – ${l.variant_name}` : ''}${l.is_menu ? ' (menu)' : ''}`)
+          .join(', '),
+        euros(orderTotal(o)),
+        ...methods.map((x) => euros(paidBy(payments, x))),
+        o.note ?? '',
+      ])
+    }
+    return { name: capitalize(monthLabel(m)), rows, moneyColumns: [7, ...methodCols(8)] }
+  })
+
+  // Produits : une ligne par ligne de commande, toute la période
   const lineRows: Cell[][] = [['Date', 'N° commande', 'Produit', 'Variante', 'Menu', 'Type', 'Supplément', 'Quantité', 'Montant (€)']]
   for (const o of orders) {
-    const lines = [...(linesByOrder.get(o.id) ?? [])].sort((a, b) => a.created_at.localeCompare(b.created_at))
-    for (const l of lines) {
+    for (const l of [...(linesByOrder.get(o.id) ?? [])].sort((a, b) => a.created_at.localeCompare(b.created_at))) {
       lineRows.push([
         frDate(dateOf(o.sales_day_id)),
-        o.entry_mode === 'batch' ? 'Lot' : o.order_number ? `#${o.order_number}` : '',
+        number(o),
         l.product_name,
         l.variant_name ?? '',
         l.is_menu ? 'oui' : 'non',
@@ -130,35 +198,23 @@ export function buildMonthlyExport(
     }
   }
 
-  // Feuille 3 : une ligne par journée (encaissements des lots compris)
-  const served = orders.filter((o) => o.status !== 'cancelled')
-  const days = [...data.days].sort((a, b) => a.service_date.localeCompare(b.service_date))
+  // Journées : ventes et encaissements par jour (lots compris)
   const dayRows: Cell[][] = [['Date', 'Commandes', 'Ventes (€)', ...methods.map((m) => `${m} (€)`)]]
-  for (const d of days) {
-    const dayOrders = served.filter((o) => o.sales_day_id === d.id)
+  for (const d of [...data.days].sort((a, b) => a.service_date.localeCompare(b.service_date))) {
+    const list = served.filter((o) => o.sales_day_id === d.id)
     const payments = data.payments.filter((p) => p.sales_day_id === d.id)
-    dayRows.push([
-      frDate(d.service_date),
-      dayOrders.filter((o) => o.entry_mode === 'order').length,
-      euros(sum(dayOrders.map(orderTotal))),
-      ...methods.map((m) => euros(paidBy(payments, m))),
-    ])
+    dayRows.push([frDate(d.service_date), counted(list), euros(sum(list.map(orderTotal))), ...methods.map((m) => euros(paidBy(payments, m)))])
   }
-  const totalCents = sum(served.map(orderTotal))
-  dayRows.push([
-    'TOTAL',
-    served.filter((o) => o.entry_mode === 'order').length,
-    euros(totalCents),
-    ...methods.map((m) => euros(paidBy(data.payments, m))),
-  ])
 
-  const methodCols = (start: number) => methods.map((_, i) => start + i)
   return {
-    month,
-    orderCount: served.filter((o) => o.entry_mode === 'order').length,
+    endMonth,
+    months,
+    perMonth,
+    orderCount: counted(served),
     totalCents,
     sheets: [
-      { name: 'Commandes', rows: orderRows, moneyColumns: [7, ...methodCols(8)] },
+      { name: 'Récap', rows: recapRows, moneyColumns: [2, ...methodCols(3)] },
+      ...monthSheets,
       { name: 'Produits', rows: lineRows, moneyColumns: [8] },
       { name: 'Journées', rows: dayRows, moneyColumns: [2, ...methodCols(3)] },
     ],
