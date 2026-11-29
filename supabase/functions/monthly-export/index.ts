@@ -1,7 +1,8 @@
-// Sauvegarde mensuelle des commandes : fichier Excel du mois précédent envoyé par e-mail (Resend).
+// Sauvegarde mensuelle des commandes : fichier Excel du mois précédent envoyé par e-mail (Brevo ou Resend).
 // Appelée le 5 de chaque mois par pg_cron (en-tête x-export-secret, vérifié par la base), ou à la
 // demande depuis Paramètres par un administrateur (session + double authentification).
-// Secrets de la fonction : RESEND_API_KEY (obligatoire), BACKUP_FROM (facultatif, expéditeur).
+// Secrets de la fonction : BREVO_API_KEY + BACKUP_FROM (adresse d'expéditeur validée dans Brevo),
+// ou à défaut RESEND_API_KEY (+ BACKUP_FROM facultatif).
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4'
 import * as XLSX from 'npm:xlsx@0.18.5'
 import { buildMonthlyExport, monthLabel, monthRange, parisToday, previousMonth } from '../_shared/monthlyExport.ts'
@@ -70,8 +71,11 @@ Deno.serve(async (req) => {
     if (sError) throw sError
     const to = String(settings.backup_email ?? '').trim()
     if (!to) return fail("Aucune adresse de sauvegarde : renseigne-la dans Paramètres → Sauvegarde mensuelle")
-    const apiKey = Deno.env.get('RESEND_API_KEY')
-    if (!apiKey) return fail("Service d'e-mail non configuré (clé Resend manquante)", 500)
+    const brevoKey = Deno.env.get('BREVO_API_KEY')
+    const resendKey = Deno.env.get('RESEND_API_KEY')
+    const from = (Deno.env.get('BACKUP_FROM') ?? '').trim()
+    if (!brevoKey && !resendKey) return fail("Service d'e-mail non configuré (clé Brevo manquante)", 500)
+    if (brevoKey && !from) return fail("Adresse d'expéditeur manquante (secret BACKUP_FROM)", 500)
 
     // 2. Données du mois (montants stockés uniquement).
     const { first, last } = monthRange(month)
@@ -160,21 +164,35 @@ Deno.serve(async (req) => {
 <ul><li>${report.orderCount} commande(s)</li><li>Total des ventes : <strong>${escapeHtml(formatEuros(report.totalCents))}</strong></li></ul>
 <p>Le fichier Excel joint contient le détail : commandes, produits vendus et journées.</p>
 <p style="color:#656969;font-size:12px">Envoi automatique le 5 de chaque mois. Garde cet e-mail : il sert de copie de secours de tes données.</p>`
-    const res = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        from: Deno.env.get('BACKUP_FROM') || "O'81 <onboarding@resend.dev>",
-        to: [to],
-        subject: `${name} — sauvegarde des commandes de ${label}`,
-        html,
-        attachments: [{ filename, content }],
-      }),
-    })
+    const subject = `${name} — sauvegarde des commandes de ${label}`
+    const res = brevoKey
+      ? await fetch('https://api.brevo.com/v3/smtp/email', {
+          method: 'POST',
+          headers: { 'api-key': brevoKey, 'Content-Type': 'application/json', accept: 'application/json' },
+          body: JSON.stringify({
+            sender: { name, email: from },
+            to: [{ email: to }],
+            subject,
+            htmlContent: html,
+            attachment: [{ name: filename, content }],
+          }),
+        })
+      : await fetch('https://api.resend.com/emails', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${resendKey}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            from: from || "O'81 <onboarding@resend.dev>",
+            to: [to],
+            subject,
+            html,
+            attachments: [{ filename, content }],
+          }),
+        })
     if (!res.ok) {
       const detail = await res.text()
-      console.error('Resend', res.status, detail)
-      return fail(`Envoi de l'e-mail refusé par Resend (${res.status}) : vérifie la clé et l'adresse d'envoi`, 502)
+      const service = brevoKey ? 'Brevo' : 'Resend'
+      console.error(service, res.status, detail)
+      return fail(`Envoi de l'e-mail refusé par ${service} (${res.status}) : vérifie la clé et l'adresse d'expéditeur`, 502)
     }
     return reply({ ok: true, month, orders: report.orderCount, total_cents: report.totalCents, sent_to: to })
   } catch (e) {
