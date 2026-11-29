@@ -3,7 +3,8 @@
 // Appelée le 5 de chaque mois par pg_cron (en-tête x-export-secret, vérifié par la base), ou à la
 // demande depuis Paramètres par un administrateur (session + double authentification).
 // Secrets de la fonction : BREVO_API_KEY + BACKUP_FROM (adresse d'expéditeur validée dans Brevo),
-// ou à défaut RESEND_API_KEY (+ BACKUP_FROM facultatif).
+// ou à défaut RESEND_API_KEY (+ BACKUP_FROM facultatif). L'expéditeur (développeur) reçoit chaque
+// envoi en copie pour vérifier que la sauvegarde est bien partie.
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4'
 import * as XLSX from 'npm:xlsx@0.18.5'
 import { backupRange, buildBackupExport, monthLabel, parisToday, previousMonth } from '../_shared/monthlyExport.ts'
@@ -181,6 +182,8 @@ Deno.serve(async (req) => {
 <p><strong>Ce fichier remplace les précédents</strong> : il couvre jusqu'à 12 mois, est recalculé à chaque envoi et reprend aussi les commandes saisies en retard.</p>
 <p style="color:#656969;font-size:12px">Envoi automatique le 5 de chaque mois. Garde ces e-mails : ce sont les copies de secours de tes données.</p>`
     const subject = `${name} — sauvegarde des commandes (${period})`
+    // Copie à l'expéditeur (sauf s'il est déjà le destinataire).
+    const cc = from && from.toLowerCase() !== to.toLowerCase() ? from : null
     const res = brevoKey
       ? await fetch('https://api.brevo.com/v3/smtp/email', {
           method: 'POST',
@@ -188,6 +191,7 @@ Deno.serve(async (req) => {
           body: JSON.stringify({
             sender: { name, email: from },
             to: [{ email: to }],
+            ...(cc ? { cc: [{ email: cc }] } : {}),
             subject,
             htmlContent: html,
             attachment: [{ name: filename, content }],
@@ -199,6 +203,7 @@ Deno.serve(async (req) => {
           body: JSON.stringify({
             from: from || "O'81 <onboarding@resend.dev>",
             to: [to],
+            ...(cc ? { cc: [cc] } : {}),
             subject,
             html,
             attachments: [{ filename, content }],
@@ -218,6 +223,7 @@ Deno.serve(async (req) => {
       period_orders: report.orderCount,
       period_total_cents: report.totalCents,
       sent_to: to,
+      cc,
     })
   } catch (e) {
     console.error(String((e as { message?: unknown })?.message ?? e))
