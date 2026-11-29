@@ -126,3 +126,65 @@ export function parseInvoice(row: {
     payments: Array.isArray(row.payments) ? (row.payments as InvoicePayment[]) : [],
   }
 }
+
+// Contenu du ticket pour le PDF ---------------------------------------------------------------
+
+/** Bloc de ticket : texte centré, paire libellé / montant, séparateur pointillé. */
+export type TicketBlock =
+  | { kind: 'title'; text: string }
+  | { kind: 'center'; text: string; bold?: boolean }
+  | { kind: 'text'; text: string; bold?: boolean; indent?: boolean; muted?: boolean }
+  | { kind: 'pair'; label: string; value: string; bold?: boolean; large?: boolean; indent?: boolean; muted?: boolean }
+  | { kind: 'separator' }
+
+/**
+ * Ticket de facture, bloc par bloc, dans le même ordre que l'écran (`InvoiceTicket`).
+ * Les montants et dates sont déjà formatés par l'appelant (`fmt`) pour garder ce module pur.
+ */
+export function invoiceTicketBlocks(
+  invoice: Invoice,
+  fmt: { euros: (c: Cents) => string; date: (isoDay: string) => string; dateTime: (iso: string) => string; orderNumber: (n: string) => string },
+  creditOf?: string | null,
+): TicketBlock[] {
+  const s = invoice.seller
+  const isCredit = invoice.kind === 'credit_note'
+  const lines = (text: string) => text.split('\n').map((t) => t.trim()).filter(Boolean)
+  const blocks: TicketBlock[] = [{ kind: 'title', text: s.business_name || s.legal_name }]
+  if (s.legal_name && s.business_name) blocks.push({ kind: 'center', text: s.legal_name })
+  for (const l of lines(s.address)) blocks.push({ kind: 'center', text: l })
+  if (s.phone) blocks.push({ kind: 'center', text: `Tél. ${s.phone}` })
+  blocks.push({ kind: 'center', text: `SIRET ${formatSiret(s.siret)}` })
+
+  blocks.push({ kind: 'separator' })
+  blocks.push({ kind: 'center', text: `${INVOICE_KIND_LABELS[invoice.kind].toUpperCase()} N° ${invoice.number}`, bold: true })
+  if (isCredit && creditOf) blocks.push({ kind: 'center', text: `Annule la facture n° ${creditOf}` })
+  blocks.push({ kind: 'pair', label: 'Émise le', value: fmt.dateTime(invoice.issued_at) })
+  blocks.push({ kind: 'pair', label: 'Vente du', value: fmt.date(invoice.sale_date) })
+  if (invoice.order_number) blocks.push({ kind: 'pair', label: 'Commande', value: fmt.orderNumber(invoice.order_number) })
+
+  blocks.push({ kind: 'separator' })
+  blocks.push({ kind: 'text', text: 'Client', bold: true })
+  blocks.push({ kind: 'text', text: invoice.customer_name })
+  for (const l of lines(invoice.customer_address)) blocks.push({ kind: 'text', text: l })
+
+  blocks.push({ kind: 'separator' })
+  for (const l of invoice.lines) {
+    blocks.push({ kind: 'pair', label: invoiceLineLabel(l), value: fmt.euros(l.total_cents), indent: l.child, muted: l.child })
+  }
+
+  blocks.push({ kind: 'separator' })
+  blocks.push({ kind: 'pair', label: isCredit ? 'TOTAL AVOIR' : 'TOTAL', value: fmt.euros(invoice.total_cents), bold: true, large: true })
+  for (const p of invoice.payments) blocks.push({ kind: 'pair', label: `Payé : ${p.method}`, value: fmt.euros(p.amount_cents) })
+  if (invoice.vat_mention) blocks.push({ kind: 'center', text: invoice.vat_mention })
+
+  if (s.footer) {
+    blocks.push({ kind: 'separator' })
+    blocks.push({ kind: 'center', text: s.footer })
+  }
+  return blocks
+}
+
+/** Nom du fichier PDF : « F-2026-0001.pdf ». */
+export function invoicePdfFileName(invoice: Pick<Invoice, 'number'>): string {
+  return `${invoice.number.replace(/[^\w-]/g, '_')}.pdf`
+}

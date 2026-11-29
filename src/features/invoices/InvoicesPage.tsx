@@ -4,7 +4,7 @@ import { INVOICE_KIND_LABELS, creditNoteFor, type Invoice } from '@/domain/invoi
 import { formatDate } from '@/lib/dates'
 import { matchesSearch } from '@/lib/text'
 import { errorMessage } from '@/lib/errors'
-import { InvoiceTicket, PrintTicketButton } from './InvoiceTicket'
+import { InvoiceTicket, PdfTicketButton, PrintTicketButton } from './InvoiceTicket'
 import { useCreateCreditNote, useInvoices } from './useInvoices'
 
 /** Factures et avoirs : recherche, réimpression, annulation par avoir. */
@@ -77,6 +77,7 @@ function InvoiceDetail({ invoice, all, onClose }: { invoice: Invoice; all: Invoi
             Fermer
           </Button>
           <PrintTicketButton invoice={invoice} creditOf={original} />
+          <PdfTicketButton invoice={invoice} creditOf={original} />
         </>
       }
     >

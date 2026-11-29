@@ -1,10 +1,19 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Button, cn } from '@/components/ui'
-import { INVOICE_KIND_LABELS, formatSiret, invoiceLineLabel, type Invoice } from '@/domain/invoice'
+import {
+  INVOICE_KIND_LABELS,
+  formatSiret,
+  invoiceLineLabel,
+  invoicePdfFileName,
+  invoiceTicketBlocks,
+  type Invoice,
+} from '@/domain/invoice'
 import { formatEuros } from '@/domain/money'
 import { formatOrderNumber } from '@/domain/order'
 import { formatDate, formatDateTime } from '@/lib/dates'
+import { downloadBlob } from '@/lib/download'
+import { ticketPdf } from '@/lib/ticketPdf'
 
 /** Facture au format ticket de restaurant (environ 8 cm de large). */
 export function InvoiceTicket({ invoice, creditOf, className }: { invoice: Invoice; creditOf?: string | null; className?: string }) {
@@ -109,8 +118,8 @@ export function PrintTicketButton({ invoice, creditOf }: { invoice: Invoice; cre
 
   return (
     <>
-      <Button variant="secondary" size="md" onClick={() => setPrinting(true)}>
-        Imprimer / PDF
+      <Button variant="secondary" size="md" className="whitespace-nowrap" onClick={() => setPrinting(true)}>
+        Imprimer
       </Button>
       {printing &&
         createPortal(
@@ -120,5 +129,64 @@ export function PrintTicketButton({ invoice, creditOf }: { invoice: Invoice; cre
           document.body,
         )}
     </>
+  )
+}
+
+/** PDF de la facture (format ticket) : fichier « F-AAAA-NNNN.pdf ». */
+async function invoicePdfFile(invoice: Invoice, creditOf?: string | null): Promise<File> {
+  const blocks = invoiceTicketBlocks(
+    invoice,
+    { euros: formatEuros, date: formatDate, dateTime: formatDateTime, orderNumber: formatOrderNumber },
+    creditOf,
+  )
+  const blob = await ticketPdf(blocks, `${INVOICE_KIND_LABELS[invoice.kind]} ${invoice.number}`)
+  return new File([blob], invoicePdfFileName(invoice), { type: 'application/pdf' })
+}
+
+/** Le navigateur sait-il partager un fichier (téléphone, tablette) ? */
+function canShareFiles(): boolean {
+  try {
+    const probe = new File([''], 'test.pdf', { type: 'application/pdf' })
+    return typeof navigator.canShare === 'function' && navigator.canShare({ files: [probe] })
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Bouton PDF : sur téléphone ou tablette, ouvre le partage (WhatsApp, e-mail, Enregistrer dans Fichiers…) ;
+ * sinon, télécharge le fichier.
+ */
+export function PdfTicketButton({ invoice, creditOf }: { invoice: Invoice; creditOf?: string | null }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState(false)
+  const share = canShareFiles()
+
+  async function run() {
+    setBusy(true)
+    setError(false)
+    try {
+      const file = await invoicePdfFile(invoice, creditOf)
+      if (share) {
+        try {
+          await navigator.share({ files: [file], title: file.name })
+        } catch (e) {
+          // Partage annulé par l'utilisateur : rien à faire. Autre refus : on télécharge.
+          if ((e as { name?: string })?.name !== 'AbortError') downloadBlob(file.name, file)
+        }
+      } else {
+        downloadBlob(file.name, file)
+      }
+    } catch {
+      setError(true)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Button variant="secondary" size="md" className="whitespace-nowrap" disabled={busy} onClick={() => void run()} title={error ? 'Création du PDF impossible, réessaie.' : undefined}>
+      {busy ? 'PDF…' : error ? 'Réessayer' : share ? 'Envoyer PDF' : 'PDF'}
+    </Button>
   )
 }

@@ -4,7 +4,7 @@ import { ROUTES } from '@/app/routes'
 import { Alert, Button, Dialog, Field, TextAreaField } from '@/components/ui'
 import { creditNoteFor, isBusinessComplete } from '@/domain/invoice'
 import { errorMessage } from '@/lib/errors'
-import { InvoiceTicket, PrintTicketButton } from './InvoiceTicket'
+import { InvoiceTicket, PdfTicketButton, PrintTicketButton } from './InvoiceTicket'
 import { useBusinessInfo, useCreateInvoice, useOrderInvoices } from './useInvoices'
 
 /** Facture d'une commande : création (nom du client) puis ticket imprimable. */
@@ -37,6 +37,7 @@ export function InvoiceDialog({ orderId, onClose }: { orderId: string; onClose: 
               Fermer
             </Button>
             <PrintTicketButton invoice={current} />
+            <PdfTicketButton invoice={current} />
           </>
         ) : (
           <>
